@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Armor Inventory</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+
+<div class="rpg-page">
+
+    <header class="rpg-header">
+
+    <div class="rpg-header-content">
+
+        <div>
+            <span class="rpg-label">INVENTORY</span>
+            <h1>🛡 Armor</h1>
+        </div>
+
+        <div class="inventory-defense">
+            DEFENSE
+            <strong>{{ player.defense }}</strong>
+        </div>
+
+    </div>
+
+</header>
+
+<main class="rpg-container">
+
+
+        {% if armor_inventory %}
+
+            <section class="inventory-grid">
+
+                {% for inventory in armor_inventory %}
+
+                    <article class="inventory-card
+                        {% if inventory.equipped %}
+                            equipped-card
+                        {% endif %}">
+
+                        <div class="armor-icon">
+                            🛡
+                        </div>
+
+                        <div class="inventory-info">
+
+                            <h2>
+                                {{ inventory.armor.name }}
+                            </h2>
+
+                            <p class="defense-boost">
+                                +{{ inventory.armor.defense_boost }}
+                                DEFENSE
+                            </p>
+
+                            {% if inventory.equipped %}
+
+                                <span class="equipped-badge">
+                                    EQUIPPED
+                                </span>
+
+                            {% endif %}
+
+                        </div>
+
+                        <a
+                            class="rpg-button small-button"
+                            href="{{ url_for(
+                                'armor_equip_page',
+                                inventory_id=inventory.id
+                            ) }}">
+                            View Armor
+                        </a>
+
+                    </article>
+
+                {% endfor %}
+
+            </section>
+
+        {% else %}
+
+            <section class="rpg-card empty-inventory">
+
+                <div class="empty-icon">
+                    🛡
+                </div>
+
+                <h2>No Armor</h2>
+
+                <p>
+                    You don't have any armor yet.
+                </p>
+
+            </section>
+
+        {% endif %}
+
+
+        <a class="rpg-back-link"
+           href="{{ url_for('rpg') }}">
+            ← Back to RPG
+        </a>
+
+    </main>
+
+</div>
+
+</body>
+</html>

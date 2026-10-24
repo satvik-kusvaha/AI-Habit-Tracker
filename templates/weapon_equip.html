@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ weapon.weapon.name }}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+
+<div class="rpg-page">
+
+    <header class="rpg-header centered-header">
+
+    <span class="rpg-label">
+        EQUIPMENT
+    </span>
+
+    <h1>⚔ {{ weapon.weapon.name }}</h1>
+
+</header>
+
+<main class="rpg-container narrow-container">
+
+
+        <section class="rpg-card equipment-card">
+
+            <div class="equipment-icon">
+                ⚔
+            </div>
+
+            <div class="equipment-details">
+
+                <span class="stat-label">
+                    ATTACK BONUS
+                </span>
+
+                <span class="equipment-attack">
+                    +{{ weapon.weapon.attack_boost }}
+                </span>
+
+            </div>
+
+
+            {% if weapon.equipped %}
+
+                <div class="equipped-message">
+                    <span>✓</span>
+                    This weapon is already equipped.
+                </div>
+
+            {% else %}
+
+                <form action="{{ url_for('equip_weapon') }}"
+                      method="POST">
+
+                    <input
+                        type="hidden"
+                        name="inventory_id"
+                        value="{{ weapon.id }}"
+                    >
+
+                    <button type="submit"
+                            class="rpg-button primary-action">
+                        ⚔ Equip Weapon
+                    </button>
+
+                </form>
+
+            {% endif %}
+
+        </section>
+
+
+        <a class="rpg-back-link"
+           href="{{ url_for('rpg_weapon_inventory') }}">
+            ← Back to Weapon Inventory
+        </a>
+
+    </main>
+
+</div>
+
+</body>
+</html>

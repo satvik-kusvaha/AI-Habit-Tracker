@@ -1,0 +1,444 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>RPG Battle</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+
+    <style>
+        .combat-arena {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 18px;
+            margin: 30px 0;
+        }
+
+        .combatant {
+            position: relative;
+            min-width: 0;
+            padding: 20px 12px;
+            text-align: center;
+            background: #171717;
+            border: 3px solid #000;
+            overflow: hidden;
+        }
+
+        .combatant h2 {
+            overflow-wrap: anywhere;
+        }
+
+        .combat-sprite {
+            position: relative;
+            display: inline-block;
+            font-size: 76px;
+            line-height: 1.5;
+            margin: 16px 0;
+            filter: drop-shadow(4px 5px 0 #000);
+        }
+
+        .combatant .health-bar {
+            height: 20px;
+            background: #333;
+            border: 2px solid #000;
+            overflow: hidden;
+        }
+
+        .combatant .health-fill {
+            height: 100%;
+            width: 100%;
+            background: #43c66b;
+            transition: width 0.4s ease;
+        }
+
+        .enemy-fill {
+            background: #e05252 !important;
+        }
+
+        .combat-vs {
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        .combat-log {
+            min-height: 110px;
+            max-height: 180px;
+            overflow-y: auto;
+            padding: 14px;
+            margin: 20px 0;
+            background: #111;
+            border: 3px solid #000;
+            line-height: 1.8;
+        }
+
+        .combat-log p {
+            margin: 4px 0;
+        }
+
+        .combat-status {
+            text-align: center;
+            font-weight: bold;
+            margin: 18px 0;
+        }
+
+        .player-attacking {
+            animation: playerAttack 0.35s ease;
+        }
+
+        .enemy-attacking {
+            animation: enemyAttack 0.35s ease;
+        }
+
+        .taking-hit {
+            animation: takingHit 0.35s ease;
+        }
+
+        .damage-number {
+            position: absolute;
+            left: 50%;
+            top: 25%;
+            z-index: 5;
+            color: #ff6262;
+            font-size: 28px;
+            font-weight: 900;
+            text-shadow: 2px 2px #000;
+            pointer-events: none;
+            animation: damageFloat 0.85s ease-out forwards;
+        }
+
+        .battle-controls {
+            text-align: center;
+        }
+
+        .battle-controls button {
+            padding: 12px 24px;
+            cursor: pointer;
+        }
+
+        @keyframes playerAttack {
+            50% { transform: translateX(28px); }
+        }
+
+        @keyframes enemyAttack {
+            50% { transform: translateX(-28px); }
+        }
+
+        @keyframes takingHit {
+            0%, 100% {
+                filter: brightness(1);
+                transform: translateX(0);
+            }
+            25% {
+                filter: brightness(2);
+                transform: translateX(-5px);
+            }
+            75% {
+                filter: brightness(1.8);
+                transform: translateX(5px);
+            }
+        }
+
+        @keyframes damageFloat {
+            from {
+                opacity: 1;
+                transform: translate(-50%, 0);
+            }
+            to {
+                opacity: 0;
+                transform: translate(-50%, -55px);
+            }
+        }
+
+        @media (max-width: 600px) {
+            .combat-arena {
+                gap: 7px;
+            }
+
+            .combatant {
+                padding: 12px 6px;
+            }
+
+            .combat-sprite {
+                font-size: 48px;
+            }
+
+            .combat-vs {
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="rpg-page">
+
+    <header class="rpg-header centered-header">
+        <span class="rpg-label">COMBAT ENCOUNTER</span>
+        <h1>⚔ Battle in Progress</h1>
+        <p>Defeat your enemy to earn your reward.</p>
+    </header>
+
+    <main class="rpg-container">
+
+        <section class="combat-arena">
+
+            <!-- PLAYER -->
+            <article class="combatant" id="playerCard">
+
+                <span class="battle-role">HERO</span>
+
+                <h2>{{ current_user.username }}</h2>
+
+                <div class="battle-level">
+                    LEVEL {{ player.level }}
+                </div>
+
+                <div class="combat-sprite" id="player-sprite">
+                    🧙
+                </div>
+
+                <div class="health-bar">
+                    <div id="player-health-bar" class="health-fill"
+                    style="width: {{ ((player.health / player.max_health) * 100) if player.max_health else 0 }}%;">
+                </div>
+                </div>
+
+                <p id="player-hp">
+                    {{ player.health }} / {{ player.max_health }} HP
+                </p>
+
+                <div>
+                    ATK: {{ player.attack_power }}
+                    <br>
+                    DEF: {{ player.defense }}
+                </div>
+
+            </article>
+
+            <div class="combat-vs">VS</div>
+
+            <!-- ENEMY -->
+            <article id="enemyCard" class="combatant">
+                <h2>{{ enemy.name }}</h2>
+
+                <div class="combat-sprite">👹</div>
+
+                <p>Level {{ enemy.level }}</p>
+
+                <div class="health-bar">
+                    <div
+                        id="enemy-health-bar"
+                        class="health-fill enemy-fill"
+                        style="width: {{ (enemy.health / enemy.max_health * 100) if enemy.max_health else 0 }}%;">
+                    </div>
+                </div>
+
+                <p id="enemy-hp">
+                    {{ enemy.health }} / {{ enemy.max_health }} HP
+                </p>
+            </article>
+
+        </section>
+
+        <div class="combat-status" id="combat-status">
+            Preparing battle...
+        </div>
+
+        <section class="combat-log" id="combat-log"
+                 aria-live="polite">
+            <p>Battle started!</p>
+        </section>
+
+        <div class="battle-controls">
+            <button type="button" id="start-battle">
+                Start Battle
+            </button>
+        </div>
+
+        <div style="text-align:center; margin-top:20px;">
+            <a class="rpg-back-link"
+               href="{{ url_for('rpg') }}">
+                ← Back to RPG
+            </a>
+        </div>
+
+    </main>
+</div>
+
+<script>
+    const startButton = document.getElementById("start-battle");
+    const combatLog = document.getElementById("combat-log");
+    const combatStatus = document.getElementById("combat-status");
+
+    const playerCard = document.getElementById("playerCard");
+    const enemyCard = document.getElementById("enemyCard");
+
+    const playerSprite = document.getElementById("player-sprite");
+    const enemySprite = document.getElementById("enemy-sprite");
+
+    const playerHealthBar =
+        document.getElementById("player-health-bar");
+
+    const enemyHealthBar =
+        document.getElementById("enemy-health-bar");
+
+    const playerHpText = document.getElementById("player-hp");
+    const enemyHpText = document.getElementById("enemy-hp");
+
+    const turnUrl = {{ url_for('rpg_battle_turn') | tojson }};
+    const resultUrl = {{ url_for('rpg_battle_result') | tojson }};  
+
+
+
+    let battleRunning = false;
+
+    function sleep(milliseconds) {
+        return new Promise(resolve => setTimeout(resolve, milliseconds));
+    }
+
+    function addLog(message) {
+        const entry = document.createElement("p");
+        entry.textContent = message;
+
+        combatLog.appendChild(entry);
+        combatLog.scrollTop = combatLog.scrollHeight;
+    }
+
+    function animateCharacter(card, animationClass) {
+        card.classList.remove(
+            "player-attacking",
+            "enemy-attacking",
+            "taking-hit"
+        );
+
+        // Restart the CSS animation.
+        void card.offsetWidth;
+
+        card.classList.add(animationClass);
+
+        setTimeout(() => {
+            card.classList.remove(animationClass);
+        }, 400);
+    }
+
+    function showDamage(card, damage) {
+        const number = document.createElement("span");
+
+        number.className = "damage-number";
+        number.textContent = "-" + damage;
+
+        card.appendChild(number);
+
+        setTimeout(() => number.remove(), 900);
+    }
+
+    function updateHealth(data) {
+        playerHpText.textContent =
+            `${data.player_hp} / ${data.player_max_hp} HP`;
+
+        enemyHpText.textContent =
+            `${data.enemy_hp} / ${data.enemy_max_hp} HP`;
+
+        const playerPercent = data.player_max_hp > 0
+            ? data.player_hp / data.player_max_hp * 100
+            : 0;
+
+        const enemyPercent = data.enemy_max_hp > 0
+            ? data.enemy_hp / data.enemy_max_hp * 100
+            : 0;
+
+        playerHealthBar.style.width =
+            `${Math.max(0, Math.min(100, playerPercent))}%`;
+
+        enemyHealthBar.style.width =
+            `${Math.max(0, Math.min(100, enemyPercent))}%`;
+    }
+
+    async function playBattle() {
+        if (battleRunning) return;
+
+        battleRunning = true;
+        startButton.disabled = true;
+        startButton.textContent = "Battle in Progress...";
+
+        combatStatus.textContent = "The battle has begun!";
+
+        try {
+            while (true) {
+                const response = await fetch(turnUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    }
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.error || "Unable to process the turn."
+                    );
+                }
+
+                // Animate the attacker and defender.
+                if (data.attacker === "player") {
+                    animateCharacter(playerCard, "player-attacking");
+                    animateCharacter(enemyCard, "taking-hit");
+                    showDamage(enemyCard, data.damage);
+                } else {
+                    animateCharacter(enemyCard, "enemy-attacking");
+                    animateCharacter(playerCard, "taking-hit");
+                    showDamage(playerCard, data.damage);
+                }
+
+                addLog(data.message);
+
+                // Allow the attack animation to play before
+                // showing the new health values.
+                await sleep(250);
+
+                updateHealth(data);
+
+                if (data.status !== "active") {
+                    await sleep(700);
+
+                    if (data.status === "victory") {
+                        combatStatus.textContent = "VICTORY!";
+                        addLog("You defeated the enemy!");
+                    } else {
+                        combatStatus.textContent = "DEFEAT!";
+                        addLog("You have been defeated.");
+                    }
+
+                    await sleep(1000);
+
+                    window.location.href = resultUrl;
+                    return;
+                }
+
+                // Pause between attacks so every turn is visible.
+                await sleep(650);
+            }
+
+        } catch (error) {
+            console.error("Battle error:", error);
+
+            combatStatus.textContent = "Battle interrupted.";
+            addLog(error.message || "An unexpected error occurred.");
+
+            startButton.disabled = false;
+            startButton.textContent = "Retry Battle";
+            battleRunning = false;
+        }
+    }
+
+    startButton.addEventListener("click", playBattle);
+</script>
+
+</body>
+</html>

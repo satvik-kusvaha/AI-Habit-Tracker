@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gear - Productivity RPG</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+
+<div class="rpg-page">
+
+    <!-- PAGE HEADER -->
+    <header class="rpg-header">
+        <div class="rpg-header-content">
+            <div>
+                <span class="rpg-label">PRODUCTIVITY RPG</span>
+                <h1>Gear</h1>
+            </div>
+
+            <div class="rpg-player-name">
+                {{ player.user.username }}
+            </div>
+        </div>
+    </header>
+
+
+    <main class="rpg-container">
+
+        <!-- EQUIPMENT OVERVIEW -->
+        <section class="rpg-card gear-overview">
+
+            <div class="card-title">
+                <span>⚔</span>
+                <h2>Equipment</h2>
+            </div>
+
+            <p class="gear-description">
+                Manage your equipment and strengthen your character.
+                Equip weapons to increase your attack and armor to
+                increase your defense.
+            </p>
+
+            <div class="gear-stats">
+
+                <div class="stat-box">
+                    <span class="stat-label">ATTACK</span>
+                    <span class="stat-value">
+                        {{ player.attack_power }}
+                    </span>
+                </div>
+
+                <div class="stat-box">
+                    <span class="stat-label">DEFENSE</span>
+                    <span class="stat-value">
+                        {{ player.defense }}
+                    </span>
+                </div>
+
+                <div class="stat-box">
+                    <span class="stat-label">LEVEL</span>
+                    <span class="stat-value">
+                        {{ player.level }}
+                    </span>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- CURRENT EQUIPMENT -->
+        <section class="rpg-card equipped-section">
+
+            <div class="card-title">
+                <span>◆</span>
+                <h2>Currently Equipped</h2>
+            </div>
+
+            <div class="equipped-grid">
+
+                <!-- Weapon -->
+                <div class="equipped-card weapon-equipped">
+
+                    <span class="equipped-icon">⚔</span>
+
+                    <div class="equipped-content">
+                        <span class="stat-label">WEAPON</span>
+
+                        <strong>
+                            Equipped Weapon
+                        </strong>
+
+                        <small>
+                            View your equipped weapon
+                        </small>
+                    </div>
+
+                </div>
+
+
+                <!-- Armor -->
+                <div class="equipped-card armor-equipped">
+
+                    <span class="equipped-icon">🛡</span>
+
+                    <div class="equipped-content">
+                        <span class="stat-label">ARMOR</span>
+
+                        <strong>
+                            Equipped Armor
+                        </strong>
+
+                        <small>
+                            View your equipped armor
+                        </small>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- GEAR ACTIONS -->
+        <section class="rpg-actions">
+
+            <h2 class="section-title">Manage Gear</h2>
+
+            <div class="action-grid">
+
+                <!-- Armor -->
+                <form action="{{ url_for('rpg_armor_inventory') }}" method="GET">
+                    <button type="submit"
+                            class="rpg-action-button armor-button">
+
+                        <span class="action-icon">🛡</span>
+
+                        <span class="action-content">
+                            <strong>Armor</strong>
+                            <small>View and equip your armor</small>
+                        </span>
+
+                    </button>
+                </form>
+
+
+                <!-- Weapons -->
+                <form action="{{ url_for('rpg_weapon_inventory') }}" method="GET">
+                    <button type="submit"
+                            class="rpg-action-button weapon-button">
+
+                        <span class="action-icon">⚔</span>
+
+                        <span class="action-content">
+                            <strong>Weapons</strong>
+                            <small>View and equip your weapons</small>
+                        </span>
+
+                    </button>
+                </form>
+
+            </div>
+
+        </section>
+
+
+        <!-- FUTURE GEAR -->
+        <section class="rpg-card gear-coming-soon">
+
+            <div class="card-title">
+                <span>✦</span>
+                <h2>More Gear Coming Soon</h2>
+            </div>
+
+            <p>
+                Your equipment system will expand as your adventure grows.
+                Future gear may include accessories, special items, and
+                powerful equipment.
+            </p>
+
+        </section>
+
+
+        <!-- BACK -->
+        <a class="rpg-back-link"
+           href="{{ url_for('dashboard') }}">
+            ← Back to Dashboard
+        </a>
+
+    </main>
+
+</div>
+
+</body>
+</html>

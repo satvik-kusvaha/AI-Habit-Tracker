@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Battle Results</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+
+<div class="rpg-page">
+
+    <header class="rpg-header centered-header">
+
+    <span class="rpg-label">
+        BATTLE RESULTS
+    </span>
+
+    <h1>⚔ Battle Complete</h1>
+
+</header>
+
+<main class="rpg-container">
+
+
+        <section class="battle-grid">
+
+            <!-- PLAYER -->
+            <article class="battle-card player-battle-card">
+
+                <div class="battle-icon">
+                    ⚔
+                </div>
+
+                <span class="battle-role">
+                    HERO
+                </span>
+
+                <h2>
+                    {{ player.user.username }}
+                </h2>
+
+                <div class="battle-level">
+                    LEVEL {{ player.level }}
+                </div>
+
+
+                <div class="battle-stat">
+
+                    <span>HP</span>
+
+                    <strong>
+                        {{ player.health }}
+                        /
+                        {{ player.max_health }}
+                    </strong>
+
+                </div>
+
+                <div class="stat-bar">
+                    <div
+                        class="stat-bar-fill health-fill"
+                        style="--health-percent: {{ (player.health / player.max_health * 100) if player.max_health else 0 }}%;">
+                    </div>
+                </div>
+
+
+                <div class="battle-mini-stats">
+
+                    <div>
+                        <span>ATK</span>
+                        <strong>{{ player.attack_power }}</strong>
+                    </div>
+
+                    <div>
+                        <span>DEF</span>
+                        <strong>{{ player.defense }}</strong>
+                    </div>
+
+                </div>
+
+            </article>
+
+
+            <!-- VS -->
+            <div class="battle-vs">
+                VS
+            </div>
+
+
+            <!-- ENEMY -->
+            <article class="battle-card enemy-battle-card">
+
+                <div class="battle-icon">
+                    ☠
+                </div>
+
+                <span class="battle-role">
+                    ENEMY
+                </span>
+
+                <h2>
+                    {{ enemy.name }}
+                </h2>
+
+                <div class="battle-level">
+                    LEVEL {{ enemy.level }}
+                </div>
+
+
+                <div class="battle-stat">
+
+                    <span>HP</span>
+
+                    <strong>
+                        {{ enemy.health }}
+                        /
+                        {{ enemy.max_health }}
+                    </strong>
+
+                </div>
+
+                <div class="stat-bar">
+                    <div
+                        class="stat-bar-fill enemy-health-fill"
+                        style="--health-percent: {{ (enemy.health / enemy.max_health * 100) if enemy.max_health else 0 }}%;">
+                    </div>
+                </div>
+
+            </article>
+
+        </section>
+
+
+        <!-- RESULT -->
+        <section class="battle-result">
+
+            <span class="result-label">
+                RESULT
+            </span>
+
+            <h2>
+                {{ result }}
+            </h2>
+
+        </section>
+
+
+        <a class="rpg-back-link"
+           href="{{ url_for('rpg') }}">
+            ← Back to RPG
+        </a>
+
+    </main>
+
+</div>
+
+</body>
+
+</html>

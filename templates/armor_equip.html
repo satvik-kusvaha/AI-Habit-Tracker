@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ armor.armor.name }}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+
+<div class="rpg-page">
+
+    <header class="rpg-header centered-header">
+
+    <span class="rpg-label">
+        EQUIPMENT
+    </span>
+
+    <h1>🛡 {{ armor.armor.name }}</h1>
+
+</header>
+
+<main class="rpg-container narrow-container">
+
+
+        <section class="rpg-card equipment-card">
+
+            <div class="equipment-icon">
+                🛡
+            </div>
+
+            <div class="equipment-details">
+
+                <span class="stat-label">
+                    DEFENSE BONUS
+                </span>
+
+                <span class="equipment-defense">
+                    +{{ armor.armor.defense_boost }}
+                </span>
+
+            </div>
+
+
+            {% if armor.equipped %}
+
+                <div class="equipped-message">
+                    <span>✓</span>
+                    This armor is already equipped.
+                </div>
+
+            {% else %}
+
+                <form action="{{ url_for('equip_armor') }}"
+                      method="POST">
+
+                    <input
+                        type="hidden"
+                        name="inventory_id"
+                        value="{{ armor.id }}"
+                    >
+
+                    <button type="submit"
+                            class="rpg-button primary-action">
+                        🛡 Equip Armor
+                    </button>
+
+                </form>
+
+            {% endif %}
+
+        </section>
+
+
+        <a class="rpg-back-link"
+           href="{{ url_for('rpg_armor_inventory') }}">
+            ← Back to Armor Inventory
+        </a>
+
+    </main>
+
+</div>
+
+</body>
+</html>

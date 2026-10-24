@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Productivity RPG</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+
+<div class="rpg-page">
+
+    <!-- PAGE HEADER -->
+<header class="rpg-header">
+    <div class="rpg-header-content">
+        <div>
+            <span class="rpg-label">PRODUCTIVITY RPG</span>
+            <h1>Adventure Hub</h1>
+        </div>
+
+        <div class="rpg-player-name">
+            {{ player.user.username }}
+        </div>
+    </div>
+</header>
+
+
+<main class="rpg-container">
+
+
+
+        <!-- PLAYER CARD -->
+        <section class="rpg-card player-card">
+
+            <div class="card-title">
+                <span>⚔</span>
+                <h2>Player Stats</h2>
+            </div>
+
+            <div class="player-stats-grid">
+
+                <div class="stat-box">
+                    <span class="stat-label">LEVEL</span>
+                    <span class="stat-value">
+                        {{ player.level }}
+                    </span>
+                </div>
+
+                <div class="stat-box health-stat">
+                    <span class="stat-label">HP</span>
+                    <span class="stat-value">
+                        {{ player.health }} / {{ player.max_health }}
+                    </span>
+
+                    <div class="stat-bar">
+                        <div
+                            class="stat-bar-fill health-fill"
+                            style="--health-percent: {{ (player.health / player.max_health * 100) if player.max_health else 0 }}%;">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="stat-box">
+                    <span class="stat-label">ATTACK</span>
+                    <span class="stat-value">
+                        {{ player.attack_power }}
+                    </span>
+                </div>
+
+                <div class="stat-box">
+                    <span class="stat-label">DEFENSE</span>
+                    <span class="stat-value">
+                        {{ player.defense }}
+                    </span>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ACTIONS -->
+        <section class="rpg-actions">
+
+            <h2 class="section-title">Choose Your Action</h2>
+
+            <div class="action-grid">
+
+                <!-- Battle -->
+                <form action="{{ url_for('rpg_battle') }}" method="POST">
+                    <button type="submit"
+                            class="rpg-action-button battle-button">
+
+                        <span class="action-icon">⚔</span>
+
+                        <span class="action-content">
+                            <strong>Battle</strong>
+                            <small>Fight an enemy and earn rewards</small>
+                        </span>
+
+                    </button>
+                </form>
+
+
+                <!-- Heal -->
+                <form action="{{ url_for('rpg_heal') }}" method="GET">
+                    <button type="submit"
+                            class="rpg-action-button heal-button">
+
+                        <span class="action-icon">♥</span>
+
+                        <span class="action-content">
+                            <strong>Heal Station</strong>
+                            <small>Restore your HP</small>
+                        </span>
+
+                    </button>
+                </form>
+
+
+                <!-- Armor -->
+                <form action="{{ url_for('rpg_armor_inventory') }}" method="GET">
+                    <button type="submit"
+                            class="rpg-action-button armor-button">
+
+                        <span class="action-icon">🛡</span>
+
+                        <span class="action-content">
+                            <strong>Armor Inventory</strong>
+                            <small>View and equip your armor</small>
+                        </span>
+
+                    </button>
+                </form>
+
+                <!-- Weapon -->
+                <form action="{{ url_for('rpg_weapon_inventory') }}" method="GET">
+                    <button type="submit"
+                            class="rpg-action-button weapon-button">
+
+                        <span class="action-icon">⚔</span>
+
+                        <span class="action-content">
+                            <strong>Weapon Inventory</strong>
+                            <small>View and equip your weapons</small>
+                        </span>
+
+                    </button>
+                </form>
+
+            </div>
+
+        </section>
+
+
+        <!-- BACK -->
+        <a class="rpg-back-link"
+           href="{{ url_for('dashboard') }}">
+            ← Back to Dashboard
+        </a>
+
+    </main>
+
+</div>
+
+</body>
+</html>

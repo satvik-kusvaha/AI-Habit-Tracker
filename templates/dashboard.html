@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Habit Tracker</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/styles.css') }}">
+    
+</head>
+
+<body>
+
+<header>
+    <div class="nav-wrapper">
+
+        <div class="logo">
+            <h1>Habit Tracker</h1>
+        </div>
+
+        <div class="buttons">
+
+            <div class="gold-display">
+                <span class="gold-icon">🪙</span>
+                <span>{{ current_user.rpg_player.gold }}</span>
+                <span class="gold-label">GOLD</span>
+            </div>
+
+            <form action="{{ url_for('login') }}" method="POST">
+                <button class="primary-btn">
+                    Logout
+                </button>
+            </form>
+
+        </div>
+
+    </div>
+</header>
+
+
+<!-- XP BAR -->
+
+<div class="xp-container">
+
+    <div class="xp-label">Level {{ level }}</div>
+
+    <progress class="xp-bar" value="{{ xp }}" max="100"></progress>
+
+
+</div>
+
+
+
+<!-- MAIN GAME WINDOW -->
+
+<div class="game-window">
+
+    <!-- LEFT -->
+
+    <aside class="sidebar">
+        <form action="{{ url_for('rpg') }}" method="POST">
+            <button>Fight</button>
+        </form>
+        
+        <form action="{{ url_for('gear') }}" method="GET">
+            <button>Gear</button>
+        </form>
+        <button>Customize</button>
+
+        <div class="sidebar-stats">
+
+            <h3>Suggestions</h3>
+
+            <div id="suggestions">
+                
+            </div>
+
+        </div>
+
+    </aside>
+
+
+
+    <!-- CENTER -->
+
+    <main class="main-area">
+
+        <div class="stat-row">
+
+            <div class="pie-chart">
+
+                <canvas id="categoryChart"></canvas>
+
+            </div>
+
+            <div class="pie-chart">
+
+                <canvas id="difficultyChart"></canvas>
+
+            </div>
+
+        </div>
+
+
+        <div class="graph-area">
+
+            <h2>Productivity Graph</h2>
+
+            <canvas id="productivityChart"></canvas>
+
+        </div>
+
+    </main>
+
+
+
+    <!-- RIGHT -->
+
+    <aside class="quest-panel">
+
+        <div class="create-box">
+
+            <form action="{{ url_for('genAIquests') }}" method="GET">
+                <button class="primary-btn large">Create AI Quest</button>
+            </form>
+            <form action="{{ url_for('quest')}}" method="GET">
+                <button class="primary-btn large">Create Quest</button>
+            </form>
+            
+
+
+        </div>
+
+        <div class="quest-list">
+
+            {% for quest in quests %}
+                <button class="quest-item"
+                    data-id="{{ quest.id }}"
+                    data-title="{{ quest.task_title }}"
+                    data-description="{{ quest.task_description }}"
+                    data-due="Due Date: {{ quest.due_date }}"
+                    data-difficulty="Difficulty: {{ quest.difficulty }}"
+                    onclick="openQuestModalFromElement(this)">
+                    {{ quest.task_title }}
+                </button>
+            {% endfor %}
+
+        </div>
+
+    </aside>
+
+</div>
+
+<div id="questModal" class="modal" onclick="outsideQuestModalClose(event)">
+  <div class="modal-content">
+    
+    <button class="modal-close" onclick="closeQuestModal()">×</button>
+
+    <h2 id="modalTitle"></h2>
+    <p id="modalDescription"></p>
+    <p id="modalDueDate"></p>
+    <p id="modalDifficulty"></p>
+    <button class="primary-btn" onclick="completeQuest()">Complete Quest</button>
+
+  </div>
+</div>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+
+</body>
+</html>

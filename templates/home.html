@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Habit Tracker</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+
+<body>
+
+<header>
+    <div class="nav-wrapper">
+        <div class="logo">
+            <h1>Habit Tracker</h1>
+        </div>
+
+        <div class="buttons">
+            <form action="{{ url_for('login')  }}" method="GET">
+                <button class="secondary-btn">Login</button>
+            </form>
+            
+            <form action="{{ url_for('register') }}" method="GET">
+                <button class="primary-btn">Get Started</button>
+            </form>
+        </div>
+    </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+
+    <div class="hero-text">
+        <div class="ai-badge">🤖 AI-powered habit tracking</div>
+
+        <h1>Build better habits, one day at a time.</h1>
+
+        <p>
+            An AI-assisted habit tracker that helps you stay consistent,
+            build routines, and actually stick to your goals.
+        </p>
+
+        <form action="{{ url_for('register') }}" method="GET">
+            <button class="primary-btn large">
+                Get Started
+            </button>
+        </form>
+    </div>
+
+    <div class="hero-image">
+        <img src="static/assets/img/PlaceHolderGraph.jpg" alt="Dashboard Preview">
+    </div>
+
+</section>
+
+<!-- FEATURES -->
+<section class="features">
+
+    <div class="feature-card">
+        <h3>📈 Track Habits</h3>
+        <p>Log daily habits and visualize your progress over time.</p>
+    </div>
+
+    <div class="feature-card">
+        <h3>🧠 AI Suggestions</h3>
+        <p>Get personalized habit recommendations based on your behavior.</p>
+    </div>
+
+    <div class="feature-card">
+        <h3>🔥 Streak System</h3>
+        <p>Stay motivated by building and maintaining streaks.</p>
+    </div>
+
+</section>
+
+</body>
+</html>

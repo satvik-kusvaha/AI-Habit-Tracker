@@ -1,0 +1,1578 @@
+from datetime import UTC, date, datetime, timedelta
+import os
+import random
+from dateutil.relativedelta import relativedelta
+from flask import Flask, jsonify, render_template, request, redirect, url_for, flash, session
+from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user, login_required
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import func
+from werkzeug.security import generate_password_hash, check_password_hash
+from forms import RegisterForm, LoginForm, QuestForm, AIQuestForm
+from rpg.combat import battle, battle_turn
+from rpg.rpg_object_classes import Armor, Enemy, Hero, Weapon
+from rpg.game import Game
+import requests
+import sys
+from dotenv import load_dotenv
+import json
+from flask_apscheduler import APScheduler
+
+load_dotenv()
+sys.stdout.reconfigure(encoding="utf-8")
+
+app = Flask(__name__)
+scheduler = APScheduler()
+
+# ======================
+# CONFIG
+# ======================
+app.config['SECRET_KEY'] = os.getenv("SECRET_KEY")
+
+# MySQL connection (SQLAlchemy + PyMySQL)
+app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv("DATABASE_URL")
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+
+db = SQLAlchemy(app)
+
+login_manager = LoginManager()
+login_manager.init_app(app)
+
+latest_productivity_feedback = {}
+
+# ======================
+# DATABASE MODEL
+# ======================
+class User(UserMixin, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(100), unique=True, nullable=False)
+    email = db.Column(db.String(100), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+
+    user_xp = db.Column(db.Integer, default=0)
+
+    rpg_player = db.relationship(
+        "RPG_Player",
+        backref="user",
+        uselist=False
+    )
+
+    quest_completions = db.relationship(
+        "QuestCompletion",
+        backref="user",
+        lazy="dynamic"
+    )
+    gold = db.Column(db.Integer, default=0)
+
+class Quest(db.Model):
+    __tablename__ = 'quests'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    task_title = db.Column(db.String(100), nullable=False)
+    task_description = db.Column(db.Text, nullable=True)
+    due_date = db.Column(db.Date, nullable=False)
+    difficulty = db.Column(db.String(10), nullable=False)
+    repeatable = db.Column(db.String(10), nullable=False)
+    category = db.Column(db.String(20), nullable=False)
+    is_completed = db.Column(db.Boolean, default=False)
+    next_reset = db.Column(db.Date, nullable=True)
+    status = db.Column(db.String(20), default="Active")
+    created_at = db.Column(db.DateTime, default=datetime.now(UTC))
+class QuestCompletion(db.Model):
+    __tablename__ = 'quest_completions'
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey('user.id'),
+        nullable=False
+    )
+
+    quest_id = db.Column(
+        db.Integer,
+        db.ForeignKey('quests.id'),
+        nullable=False
+    )
+
+    completed_at = db.Column(
+        db.Date,
+        nullable=False,
+        default=date.today
+    )
+
+    xp_earned = db.Column(db.Integer, nullable=False)
+
+    difficulty = db.Column(db.String(10), nullable=False)
+    category = db.Column(db.String(20), nullable=False)
+
+class QuestFails(db.Model):
+    __tablename__ = 'quest_fails'
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey('user.id'),
+        nullable=False
+    )
+
+    quest_id = db.Column(
+        db.Integer,
+        db.ForeignKey('quests.id'),
+        nullable=False
+    )
+
+    failed_at = db.Column(
+        db.Date,
+        nullable=False,
+        default=date.today
+    )
+
+    difficulty = db.Column(db.String(10), nullable=False)
+    category = db.Column(db.String(20), nullable=False)
+
+class RPG_Player(db.Model):
+    __tablename__ = 'rpg_player'
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    player_id = db.Column(
+        db.Integer,
+        db.ForeignKey('user.id'),
+        nullable=False,
+        unique=True
+    )
+
+    level = db.Column(db.Integer, default=1)
+
+    health = db.Column(db.Integer, default=100)
+    max_health = db.Column(db.Integer, default=100)
+
+    attack_power = db.Column(db.Integer, default=15)
+    defense = db.Column(db.Integer, default=15)
+
+    gold = db.Column(db.Integer, default=0)
+
+class EnemyModel(db.Model):
+    __tablename__ = 'enemy_types'
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    name = db.Column(db.String(100), nullable=False)
+
+    health = db.Column(db.Integer, default=100)
+    max_health = db.Column(db.Integer, default=100)
+
+    attack_power = db.Column(db.Integer, default=5)
+    defense = db.Column(db.Integer, default=5)
+
+    level = db.Column(db.Integer, default=1)
+
+    gold_reward = db.Column(db.Integer, default=0)
+
+class ArmorModel(db.Model):
+    __tablename__ = "armor"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    defense_boost = db.Column(db.Integer, default=0)
+
+class ArmorInventory(db.Model):
+    __tablename__ = "armor_inventory"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    player_id = db.Column(
+        db.Integer,
+        db.ForeignKey("rpg_player.id"),
+        nullable=False
+    )
+
+    armor_id = db.Column(
+        db.Integer,
+        db.ForeignKey("armor.id"),
+        nullable=False
+    ) 
+
+    equipped = db.Column(
+        db.Boolean,
+        default=False
+    )
+
+    armor = db.relationship(
+        "ArmorModel"
+    )
+class WeaponModel(db.Model):
+    __tablename__ = "weapon"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    attack_boost = db.Column(db.Integer, default=0)
+
+class WeaponInventory(db.Model):
+    __tablename__ = "weapon_inventory"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    player_id = db.Column(
+        db.Integer,
+        db.ForeignKey("rpg_player.id"),
+        nullable=False
+    )
+
+    weapon_id = db.Column(
+        db.Integer,
+        db.ForeignKey("weapon.id"),
+        nullable=False
+    )
+
+    equipped = db.Column(
+        db.Boolean,
+        default=False
+    )
+
+    weapon = db.relationship(
+        "WeaponModel"
+    )
+    
+
+# ======================
+# ROUTES
+# ======================
+@login_manager.user_loader
+def load_user(user_id):
+    return db.session.get(User, int(user_id))
+@app.route("/")
+def homepage():
+    return render_template("home.html")
+
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    form = RegisterForm()
+
+    if form.validate_on_submit():
+        result = db.session.execute(db.select(User).where(User.email == form.email.data))
+        user = result.scalar()
+        if user:
+            # User already exists
+            flash("You've already signed up with that email, log in instead!")
+            return redirect(url_for('login'))
+        
+        existing_user = User.query.filter_by(username=form.username.data).first()
+
+        if existing_user:
+            flash("Username already exists! Please choose another.")
+            return redirect(url_for('register'))
+        
+        new_user = User(
+            username=form.username.data,
+            email=form.email.data,
+            password_hash=generate_password_hash(form.password.data)
+        )
+        
+
+        db.session.add(new_user)
+        db.session.flush()
+
+        new_player = RPG_Player(
+            player_id=new_user.id,
+            level=1,
+            health=100,
+            max_health=100,
+            attack_power=15,
+            defense=15,
+            gold=0
+        )
+        
+        db.session.add(new_player)
+        db.session.commit()
+
+        flash("Account created successfully!", "success")
+        return redirect(url_for('login'))
+
+    return render_template('register.html', form=form)
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    form = LoginForm()
+
+    if form.validate_on_submit():
+
+        login_input = form.email.data
+        password = form.password.data
+
+        result = db.session.execute(
+            db.select(User).where(
+                (User.email == login_input) |
+                (User.username == login_input)
+            )
+        )
+
+        user = result.scalar()
+
+        if not user:
+            flash("Account does not exist. Please try again.")
+            return redirect(url_for('login'))
+
+        elif not check_password_hash(user.password_hash, password):
+            flash("Password incorrect. Please try again.")
+            return redirect(url_for('login'))
+
+        else:
+            login_user(user)
+            return redirect(url_for('dashboard'))
+
+    return render_template('login.html', form=form)
+
+@app.route('/quest', methods=['GET', 'POST'])
+@login_required
+def quest():
+    form = QuestForm()
+
+    if form.validate_on_submit():
+        repeatable = form.repeatable.data
+
+        reset_rules = {
+            "Daily": timedelta(days=1),
+            "Weekly": timedelta(weeks=1),
+            "Monthly": relativedelta(months=1),
+        }
+
+        rule = reset_rules.get(repeatable)
+        next_reset = date.today() + rule if rule else None
+
+        new_quest = Quest(
+            user_id=current_user.id,
+            task_title=form.task_title.data,
+            task_description=form.task_description.data,
+            due_date=form.due_date.data,
+            difficulty=form.difficulty.data,
+            repeatable=repeatable,
+            category=form.category.data,
+            is_completed=False,
+            next_reset=next_reset,
+            created_at=datetime.now(UTC),
+            status="Active"
+        )
+
+        db.session.add(new_quest)
+        db.session.commit()
+
+        flash("Quest created successfully!", "success")
+        return redirect(url_for('dashboard'))
+
+    return render_template('quest.html', form=form)
+
+@app.route('/complete_quest', methods=['POST'])
+@login_required
+def complete_quest():
+    data = request.get_json()
+    quest_id = data["id"]
+
+    quest = Quest.query.get(quest_id)
+    quest.status = "Completed"
+
+    if quest.user_id != current_user.id:
+        return jsonify({"success": False}), 403
+    
+    if quest.difficulty == "Easy":
+        current_user.user_xp += 10
+
+    elif quest.difficulty == "Medium":
+        current_user.user_xp += 20
+
+    elif quest.difficulty == "Hard":
+        current_user.user_xp += 30
+
+    completion = QuestCompletion(
+        user_id=current_user.id,
+        quest_id=quest.id,
+        completed_at=date.today(),
+        difficulty=quest.difficulty,
+        category=quest.category,
+        xp_earned=10 if quest.difficulty == "Easy" 
+                    else 20 if quest.difficulty == "Medium" 
+                    else 30 
+        )
+    db.session.add(completion)
+    quest.is_completed = True
+    quest.status = "Completed"
+    db.session.commit()
+
+    return jsonify({
+        "success": True,
+        "xp": current_user.user_xp,
+    })
+
+@app.route('/fail_quest', methods=['POST'])
+@login_required
+def fail_quest():
+    data = request.get_json()
+    quest_id = data["id"]
+
+    quest = Quest.query.get(quest_id)
+
+    if quest.user_id != current_user.id:
+        return jsonify({"success": False}), 403
+
+    if date.today() > quest.due_date:
+        
+        fail_record = QuestFails(
+            user_id=current_user.id,
+            quest_id=quest.id,
+            failed_at=date.now(UTC),
+            difficulty=quest.difficulty,
+            category=quest.category
+        )
+        db.session.add(fail_record)
+        quest.is_completed = False
+        quest.status = "Failed"
+        db.session.commit()
+
+        return jsonify({"success": False, "message": "Quest is past due date"}), 400
+@app.route("/category_data")
+@login_required
+def category_data():
+
+    categories = ["Fitness", "Learning", "Reviewing", "Reading", "Other"]
+
+    values = [
+        current_user.quest_completions.filter_by(category=category).count()
+        for category in categories
+    ]
+
+    return jsonify({
+        "labels": categories,
+        "values": values
+    })
+
+@app.route("/difficulty_data")
+@login_required
+def difficulty_data():
+
+    difficulties = ["Easy", "Medium", "Hard"]
+
+    values = [
+        current_user.quest_completions.filter_by(difficulty=difficulty).count()
+        for difficulty in difficulties
+    ]
+
+    return jsonify({
+        "labels": difficulties,
+        "values": values
+    })
+
+@app.route('/dashboard', methods=['GET', 'POST'])
+@login_required
+def dashboard():
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
+
+    if player is None:
+        player = RPG_Player(
+            player_id=current_user.id,
+            level=1,
+            experience=0,
+            health=100,
+            max_health=100,
+            attack_power=15,
+            defense=15,
+            gold=0
+        )
+
+        db.session.add(player)
+        db.session.commit()
+
+    xp = current_user.user_xp
+    level = player.level
+
+    quests = Quest.query.filter_by(user_id=current_user.id, is_completed=False).all()
+    
+    if xp >= 100:
+        level += 1
+        xp -= 100
+        player.level = level
+        current_user.user_xp = xp
+        db.session.commit()
+
+    RESET_RULES = {
+    "Daily": timedelta(days=1),
+    "Weekly": timedelta(weeks=1),
+    "Monthly": relativedelta(months=1),
+    }
+
+    today = date.today()
+
+    # Fetch all quests, including completed ones
+    all_quests = Quest.query.filter_by(
+        user_id=current_user.id
+    ).all()
+
+    for quest in all_quests:
+        rule = RESET_RULES.get(quest.repeatable)
+
+        # Ignore quests that do not repeat
+        if not rule:
+            continue
+
+        # Initialize the next reset date if missing
+        if quest.next_reset is None:
+            quest.next_reset = today + rule
+            continue
+
+        # Reset overdue repeating quests
+        if today >= quest.next_reset:
+            quest.is_completed = False
+
+            # Advance until the next reset is in the future
+            while quest.next_reset <= today:
+                quest.next_reset = quest.next_reset + rule
+
+    db.session.commit()
+
+    # Only display quests that are currently incomplete
+    quests = Quest.query.filter_by(
+        user_id=current_user.id,
+        is_completed=False
+    ).all()
+    gold = current_user.gold
+    return render_template('dashboard.html', quests=quests, xp=xp, level=level)
+
+
+
+@app.route("/productivity_data")
+@login_required
+def productivity_data():
+
+    data = (
+        db.session.query(
+            func.date(QuestCompletion.completed_at),
+            func.sum(QuestCompletion.xp_earned)
+        )
+        .filter(
+            QuestCompletion.user_id == current_user.id,
+            QuestCompletion.completed_at >= date.today() - timedelta(days=6)
+        )
+        .group_by(func.date(QuestCompletion.completed_at))
+        .all()
+    )
+
+    # Convert database results into a dictionary
+    xp_by_date = {
+        str(completion_date): int(xp or 0)
+        for completion_date, xp in data
+    }
+
+    dates = []
+    total_xp = []
+
+    # Include every date from the past 7 days, including today
+    for i in range(6, -1, -1):
+        current_date = date.today() - timedelta(days=i)
+        date_string = current_date.isoformat()
+
+        dates.append(date_string)
+        total_xp.append(xp_by_date.get(date_string, 0))
+
+    return jsonify({
+        "dates": dates,
+        "xp": total_xp
+    })
+
+@app.route('/rpg', methods=['POST', 'GET'])
+@login_required
+def rpg():
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
+    if player is None:
+            return "RPG player not found", 404
+
+    
+
+    return render_template(
+        "rpg.html",
+        player=player
+    )
+
+@app.route("/rpg/heal")
+@login_required
+def rpg_heal():
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    return render_template(
+        "heal.html",
+        player=player
+    )
+
+@app.route("/rpg/heal/restore", methods=["POST"])
+@login_required
+def restore_health():
+
+    game = Game()
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    game.heal(player)
+
+    db.session.commit()
+
+    return redirect(url_for("rpg_heal"))
+
+def build_battle_hero(player):
+    hero = Hero(
+        name=current_user.username,
+        health=player.health,
+        max_health=player.max_health,
+        attack_power=player.attack_power,
+        defense=player.defense,
+        level=player.level,
+        xp=current_user.user_xp,
+        gold=player.gold
+    )
+
+    equipped_armor = ArmorInventory.query.filter_by(
+        player_id=player.id,
+        equipped=True
+    ).first()
+
+    if equipped_armor:
+        hero.equipped_armor = Armor.from_database(
+            equipped_armor.armor
+        )
+
+    equipped_weapon = WeaponInventory.query.filter_by(
+        player_id=player.id,
+        equipped=True
+    ).first()
+
+    if equipped_weapon:
+        hero.equipped_weapon = Weapon.from_database(
+            equipped_weapon.weapon
+        )
+
+    return hero
+
+@app.route("/rpg/battle", methods=["POST"])
+@login_required
+def rpg_battle():
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    # Load the hero with current equipment.
+    hero = build_battle_hero(player)
+
+    # Calculate the equipped stats using your existing methods.
+    player.defense = hero.calculate_defense()
+    player.attack_power = hero.calculate_attack_power()
+
+    # Keep these calculated stats on the hero too.
+    hero.defense = player.defense
+    hero.attack_power = player.attack_power
+
+    db.session.commit()
+
+    enemy_dict = {
+        1: ["Slime", "Rat"],
+        2: ["Goblin", "Wolf"],
+        3: ["Zombie", "Skeleton"],
+        4: ["Orc", "Bandit"],
+        6: ["Ogre", "Dark Knight"],
+        7: ["Troll", "Demon"],
+        8: ["Dragon"]
+    }
+
+    # Choose one enemy.
+    player_level = current_user.rpg_player.level
+
+# Select the highest enemy tier that does not exceed the player's level.
+    if player_level > 8:
+        enemy_names = ["Dragon"]
+    else:
+        available_levels = [level for level in enemy_dict if level <= player_level]
+        enemy_tier = max(available_levels)
+        enemy_names = enemy_dict[enemy_tier]
+
+    # Randomly select an enemy from the chosen tier.
+    enemy_name = random.choice(enemy_names)
+
+    # Retrieve the selected enemy from the database.
+    enemy_data = EnemyModel.query.filter_by(name=enemy_name).first()
+
+    if enemy_data is None:
+        return "No enemies found", 404
+
+    enemy = Enemy.from_database(enemy_data)
+
+    # Initialize the battle state.
+    session["active_battle"] = {
+        "enemy_id": enemy_data.id,
+        "player_hp": hero.health,
+        "enemy_hp": enemy.health,
+        "status": "active",
+        "next_attacker": "player"
+    }
+
+    return render_template(
+        "battle.html",
+        player=player,
+        enemy=enemy
+    )
+
+@app.route("/rpg/battle/turn", methods=["POST"])
+@login_required
+def rpg_battle_turn():
+
+    state = session.get("active_battle")
+
+    if not state or state.get("status") != "active":
+        return jsonify({
+            "error": "No active battle found."
+        }), 400
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return jsonify({
+            "error": "RPG player not found."
+        }), 404
+
+    enemy_data = db.session.get(
+        EnemyModel,
+        state["enemy_id"]
+    )
+
+    if enemy_data is None:
+        return jsonify({
+            "error": "Enemy not found."
+        }), 404
+
+    # Rebuild the characters for this request.
+    hero = build_battle_hero(player)
+    enemy = Enemy.from_database(enemy_data)
+
+    # Restore the health saved from the previous turn.
+    hero.health = state["player_hp"]
+    enemy.health = state["enemy_hp"]
+
+    attacker = state["next_attacker"]
+
+    # Process exactly ONE attack.
+    
+
+    if attacker == "player":
+        damage = battle_turn(hero, enemy, "player")
+        state["enemy_hp"] = enemy.health
+
+        next_attacker = "enemy"
+        message = (
+            f"You attacked {enemy.name} "
+            f"for {damage} damage!"
+        )
+
+    else:
+        damage = battle_turn(hero, enemy, "enemy")
+        state["player_hp"] = hero.health
+
+        next_attacker = "player"
+        message = (
+            f"{enemy.name} attacked you "
+            f"for {damage} damage!"
+        )
+
+    # Check whether the battle has ended.
+    if enemy.health <= 0:
+        state["status"] = "victory"
+
+    elif hero.health <= 0:
+        state["status"] = "defeat"
+
+
+    if state["status"] != "active":
+
+        player.health = state["player_hp"]
+        player.gold = hero.gold
+        player.attack_power = hero.attack_power
+        player.defense = hero.defense
+        player.level = hero.level
+
+        current_user.user_xp = hero.xp
+
+        if state["status"] == "victory":
+            player.gold += enemy.gold_reward
+            result = "Victory!"
+
+        else:
+            player.gold -= enemy.gold_reward
+            result = "Defeat!"
+
+        # Remember the final enemy and result for the results page.
+        session["last_battle_result"] = {
+            "enemy_id": enemy_data.id,
+            "enemy_hp": enemy.health,
+            "result": result
+        }
+        user = db.session.get(User, current_user.id)
+        user.gold = player.gold
+
+        db.session.commit()
+
+    else:
+        state["next_attacker"] = next_attacker
+
+    # Save the updated battle state.
+    if state["status"] == "active":
+        session["active_battle"] = state
+    else:
+        session.pop("active_battle", None)
+
+
+
+    return jsonify({
+        "attacker": attacker,
+        "damage": damage,
+        "message": message,
+        "player_hp": state["player_hp"],
+        "player_max_hp": hero.max_health,
+        "enemy_hp": state["enemy_hp"],
+        "enemy_max_hp": enemy.max_health,
+        "status": state["status"]
+    })
+
+@app.route("/rpg/battle_result", methods=["GET"])
+@login_required
+def rpg_battle_result():
+
+    final_state = session.get("last_battle_result")
+
+    if not final_state:
+        return redirect(url_for("rpg"))
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    enemy_data = db.session.get(
+        EnemyModel,
+        final_state["enemy_id"]
+    )
+
+    if enemy_data is None:
+        return "Enemy not found", 404
+
+    enemy = Enemy.from_database(enemy_data)
+
+    # Show the enemy's final health, usually zero on victory.
+    enemy.health = final_state["enemy_hp"]
+
+    result = final_state["result"]
+
+    # Prevent this result from being reused on refresh.
+    session.pop("last_battle_result", None)
+
+    return render_template(
+        "battle_result.html",
+        player=player,
+        enemy=enemy,
+        result=result
+    )
+
+
+@app.route("/rpg/armor_inventory")
+@login_required
+def rpg_armor_inventory():
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+    armor_inventory = ArmorInventory.query.filter_by(
+        player_id=player.id
+    ).all()
+
+    return render_template(
+        "armor_inventory.html",
+        armor_inventory=armor_inventory,
+        player=player
+    )
+
+@app.route("/rpg/armor_inventory/<int:inventory_id>")
+@login_required
+def armor_equip_page(inventory_id):
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    armor = ArmorInventory.query.filter_by(
+        id=inventory_id,
+        player_id=player.id
+    ).first()
+
+    if armor is None:
+        return "Armor not found in inventory", 404
+
+    return render_template(
+        "armor_equip.html",
+        player=player,
+        armor=armor
+    )
+
+@app.route("/rpg/armor_inventory/equip", methods=["POST"])
+@login_required
+def equip_armor():
+
+    inventory_id = request.form.get("inventory_id")
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    armor = ArmorInventory.query.filter_by(
+        id=inventory_id,
+        player_id=player.id
+    ).first()
+
+    if armor is None:
+        return "Armor not found in inventory", 404
+
+    # Unequip all armor
+    ArmorInventory.query.filter_by(
+        player_id=player.id
+    ).update({
+        "equipped": False
+    })
+
+    # Equip selected armor
+    armor.equipped = True
+
+    hero = Hero(
+            name=current_user.username,
+            health=player.health,
+            max_health=player.max_health,
+            attack_power=player.attack_power,
+            defense=player.defense,
+            level=player.level,
+            xp=current_user.user_xp,
+            gold=player.gold
+        )
+    equipped_armor = ArmorInventory.query.filter_by(
+            player_id=player.id,
+            equipped=True
+        ).first()
+    
+    if equipped_armor:
+        hero.equipped_armor = Armor.from_database(
+            equipped_armor.armor
+        )
+
+    player.defense = hero.calculate_defense()  # Update hero's defense based on equipped armor
+    db.session.commit()
+
+    return redirect(url_for("rpg_armor_inventory")) #
+
+
+@app.route("/rpg/weapon_inventory")
+@login_required
+def rpg_weapon_inventory():
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+    weapon_inventory = WeaponInventory.query.filter_by(
+        player_id=player.id
+    ).all()
+
+    return render_template(
+        "weapon_inventory.html",
+        weapon_inventory=weapon_inventory,
+        player=player
+    )
+
+@app.route("/rpg/weapon_inventory/<int:inventory_id>")
+@login_required
+def weapon_equip_page(inventory_id):
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    weapon = WeaponInventory.query.filter_by(
+        id=inventory_id,
+        player_id=player.id
+    ).first()
+
+    if weapon is None:
+        return "Weapon not found in inventory", 404
+
+    return render_template(
+        "weapon_equip.html",
+        player=player,
+        weapon=weapon
+    )
+
+@app.route("/rpg/weapon_inventory/equip", methods=["POST"])
+@login_required
+def equip_weapon():
+
+    inventory_id = request.form.get("inventory_id")
+
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+
+    if player is None:
+        return "RPG player not found", 404
+
+    weapon = WeaponInventory.query.filter_by(
+        id=inventory_id,
+        player_id=player.id
+    ).first()
+
+    if weapon is None:
+        return "Weapon not found in inventory", 404
+
+    # Unequip all weapons
+    WeaponInventory.query.filter_by(
+        player_id=player.id
+    ).update({
+        "equipped": False
+    })
+
+    # Equip selected weapon
+    weapon.equipped = True
+
+    hero = Hero(
+            name=current_user.username,
+            health=player.health,
+            max_health=player.max_health,
+            attack_power=player.attack_power,
+            defense=player.defense,
+            level=player.level,
+            xp=current_user.user_xp,
+            gold=player.gold
+        )
+
+    equipped_weapon = WeaponInventory.query.filter_by(
+            player_id=player.id,
+            equipped=True
+        ).first()
+    
+    if equipped_weapon:
+        hero.equipped_weapon = Weapon.from_database(
+            equipped_weapon.weapon
+        )
+        
+    player.attack_power = hero.calculate_attack_power()  # Update hero's attack power based on equipped weapon
+    
+    db.session.commit()
+
+    return redirect(url_for("rpg_weapon_inventory"))
+
+@app.route("/gear")
+@login_required
+def gear():
+    player = RPG_Player.query.filter_by(
+        player_id=current_user.id
+    ).first()
+    return render_template("gear.html", player=player)
+
+
+
+@app.route("/genAIquests", methods=["GET", "POST"])
+@login_required
+def genAIquests():
+
+    form = AIQuestForm()
+
+    def generate_ai_quests(goal_description):
+
+        url = "https://openrouter.ai/api/v1/chat/completions"
+
+        headers = {
+            "Authorization": f"Bearer {os.environ.get('OPENROUTER_API_KEY')}",
+            "Content-Type": "application/json",
+            "X-OpenRouter-Title": "Productivity RPG"
+        }
+
+        data = {
+            "model": "openai/gpt-oss-20b",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": """
+                    You are an AI quest generator for a productivity RPG centered around users
+                    accomplishing real-life goals.
+
+                    The user will provide a goal they want to accomplish.
+
+                    Generate actionable quests that help the user accomplish that goal.
+
+                    Each quest MUST contain these fields:
+
+                    - task_title: string
+                    - task_description: string
+                    - due_date: date in YYYY-MM-DD format
+                    - difficulty: exactly one of "Easy", "Medium", "Hard"
+                    - repeatable: exactly one of "None", "Daily", "Weekly", "Monthly"
+                    - category: exactly one of "Fitness", "Learning", "Reviewing", "Reading", "Other"
+
+                    Return ONLY valid JSON.
+                    Do not use Markdown.
+                    Do not include ```json.
+                    Do not include explanations before or after the JSON.
+
+                    Return the quests using this exact structure:
+
+                    {
+                        "quests": [
+                            {
+                                "task_title": "...",
+                                "task_description": "...",
+                                "due_date": "YYYY-MM-DD",
+                                "difficulty": "Easy",
+                                "repeatable": "None",
+                                "category": "Learning"
+                            }
+                        ]
+                    }
+                    """
+                },
+                {
+                    "role": "user",
+                    "content": goal_description
+                }
+            ]
+        }
+
+        response = requests.post(
+            url,
+            headers=headers,
+            json=data
+        )
+
+        response.raise_for_status()
+
+        content = response.json()["choices"][0]["message"]["content"]
+
+        return json.loads(content)
+
+    if form.validate_on_submit():
+
+        goal_description = form.goal_description.data
+
+        result = generate_ai_quests(goal_description)
+
+        for quest_data in result["quests"]:
+            new_quest = Quest(
+                task_title=quest_data["task_title"],
+                task_description=quest_data["task_description"],
+                due_date=datetime.strptime(
+                    quest_data["due_date"],
+                    "%Y-%m-%d"
+                ),
+                difficulty=quest_data["difficulty"],
+                repeatable=quest_data["repeatable"],
+                category=quest_data["category"],
+                user_id=current_user.id
+            )
+
+            db.session.add(new_quest)
+
+        db.session.commit()
+        return redirect(url_for('dashboard'))
+
+    return render_template(
+        "genAIquests.html",
+        form=form
+    )
+
+
+def analyze_productivity(user_id, days=7):
+
+    start_date = date.today() - timedelta(days=days)
+
+    # =========================================================
+    # COMPLETED QUESTS PER DAY
+    # =========================================================
+
+    completion_data = (
+        db.session.query(
+            QuestCompletion.completed_at,
+            func.count(QuestCompletion.id)
+        )
+        .filter(
+            QuestCompletion.user_id == user_id,
+            QuestCompletion.completed_at >= start_date
+        )
+        .group_by(QuestCompletion.completed_at)
+        .order_by(QuestCompletion.completed_at)
+        .all()
+    )
+
+    # =========================================================
+    # TOTAL COMPLETED QUESTS
+    # =========================================================
+
+    completed_count = (
+        db.session.query(func.count(QuestCompletion.id))
+        .filter(
+            QuestCompletion.user_id == user_id,
+            QuestCompletion.completed_at >= start_date
+        )
+        .scalar()
+    )
+
+    # =========================================================
+    # TOTAL FAILED QUESTS
+    # =========================================================
+
+    failed_count = (
+        db.session.query(func.count(QuestFails.id))
+        .filter(
+            QuestFails.user_id == user_id,
+            QuestFails.failed_at >= start_date
+        )
+        .scalar()
+    )
+
+    # =========================================================
+    # FAILURE RATE
+    # =========================================================
+
+    failure_rate = failed_count / max(
+        1,
+        completed_count + failed_count
+    )
+
+    # =========================================================
+    # AVERAGE DAILY COMPLETED QUESTS
+    # =========================================================
+
+    average_daily_quests = completed_count / days
+
+    # =========================================================
+    # XP PER DAY
+    # =========================================================
+
+    total_xp = (
+        db.session.query(func.sum(QuestCompletion.xp_earned))
+        .filter(
+            QuestCompletion.user_id == user_id,
+            QuestCompletion.completed_at >= start_date
+        )
+        .scalar()
+        or 0
+    )
+
+    xp_per_day = total_xp / days
+
+    # =========================================================
+    # CATEGORY DISTRIBUTION
+    # =========================================================
+
+    category_distribution = (
+        db.session.query(
+            QuestCompletion.category,
+            func.count(QuestCompletion.id)
+        )
+        .filter(
+            QuestCompletion.user_id == user_id,
+            QuestCompletion.completed_at >= start_date
+        )
+        .group_by(QuestCompletion.category)
+        .all()
+    )
+
+    # =========================================================
+    # ACTIVE QUESTS
+    # =========================================================
+
+    active_quests = (
+        db.session.query(func.count(Quest.id))
+        .filter(
+            Quest.user_id == user_id,
+            Quest.status == "Active"
+        )
+        .scalar()
+    )
+
+    # =========================================================
+    # QUESTS CREATED
+    # =========================================================
+
+    quests_created = (
+        db.session.query(func.count(Quest.id))
+        .filter(
+            Quest.user_id == user_id,
+            Quest.created_at >= start_date
+        )
+        .scalar()
+    )
+
+    quests_created_per_day = quests_created / days
+
+    # =========================================================
+    # AVERAGE DIFFICULTY
+    # =========================================================
+
+    difficulty_counts = (
+        db.session.query(
+            Quest.difficulty,
+            func.count(Quest.id)
+        )
+        .filter(
+            Quest.user_id == user_id,
+            Quest.created_at >= start_date
+        )
+        .group_by(Quest.difficulty)
+        .all()
+    )
+
+    difficulty_values = {
+        "Easy": 1,
+        "Medium": 2,
+        "Hard": 3
+    }
+
+    total_difficulty = 0
+    total_difficulty_quests = 0
+
+    for difficulty, count in difficulty_counts:
+        value = difficulty_values.get(difficulty, 0)
+
+        total_difficulty += value * count
+        total_difficulty_quests += count
+
+    average_difficulty = (
+        total_difficulty / total_difficulty_quests
+        if total_difficulty_quests > 0
+        else 0
+    )
+
+    # =========================================================
+    # OVERDUE QUESTS
+    # =========================================================
+
+    overdue_quests = (
+        db.session.query(func.count(Quest.id))
+        .filter(
+            Quest.user_id == user_id,
+            Quest.status == "Active",
+            Quest.due_date < date.today()
+        )
+        .scalar()
+    )
+
+    # =========================================================
+    # 7-DAY COMPLETION TREND
+    # =========================================================
+
+    first_half_start = start_date
+    first_half_end = start_date + timedelta(days=3)
+
+    second_half_start = start_date + timedelta(days=4)
+    second_half_end = date.today()
+
+    first_half_completed = (
+        db.session.query(func.count(QuestCompletion.id))
+        .filter(
+            QuestCompletion.user_id == user_id,
+            QuestCompletion.completed_at >= first_half_start,
+            QuestCompletion.completed_at < first_half_end
+        )
+        .scalar()
+    )
+
+    second_half_completed = (
+        db.session.query(func.count(QuestCompletion.id))
+        .filter(
+            QuestCompletion.user_id == user_id,
+            QuestCompletion.completed_at >= second_half_start,
+            QuestCompletion.completed_at <= second_half_end
+        )
+        .scalar()
+    )
+
+    if first_half_completed == 0:
+        completion_trend = second_half_completed
+    else:
+        completion_trend = (
+            second_half_completed - first_half_completed
+        ) / first_half_completed
+
+    # =========================================================
+    # RETURN DATA
+    # =========================================================
+
+    trends = {
+        "days_analyzed": days,
+
+        "completed_quests": completed_count,
+        "failed_quests": failed_count,
+        "failure_rate": failure_rate,
+
+        "average_daily_quests": average_daily_quests,
+
+        "xp_per_day": xp_per_day,
+
+        "category_distribution": category_distribution,
+
+        "active_quests": active_quests,
+
+        "quests_created": quests_created,
+        "quests_created_per_day": quests_created_per_day,
+
+        "average_difficulty": average_difficulty,
+
+        "overdue_quests": overdue_quests,
+
+        "completion_data": completion_data,
+        "completion_trend": completion_trend
+    }
+
+    return trends
+
+def generate_productivity_feedback(user_id):
+
+    productivity_data = analyze_productivity(user_id)
+
+    response = requests.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {app.config['OPENROUTER_API_KEY']}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "model": "openai/gpt-sol-latest",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": """
+                    You are an AI productivity coach for a productivity RPG.
+
+                    Analyze the user's productivity data and provide
+                    practical, personalized feedback.
+
+                    Look for:
+                    - Excessive workload
+                    - Increasing failure rates
+                    - Too many active or overdue quests
+                    - Changes in productivity
+                    - Changes in XP earned
+                    - Imbalances between categories
+                    - Whether the user may benefit from reducing their workload
+                    - Whether the user may benefit from taking a break
+                    - Areas where the user could focus more
+
+                    Do not diagnose medical conditions or claim that
+                    the user is experiencing burnout.
+
+                    Base your feedback only on the provided data.
+
+                    Return your response as JSON:
+
+                    {
+                        "summary": "...",
+                        "observations": [],
+                        "recommendations": [],
+                        "focus_areas": [],
+                        "rest_recommendation": "..."
+                    }
+                    """
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(productivity_data, default=str)
+                }
+            ]
+        }
+    )
+
+    result = response.json()
+
+    # Extract the LLM's actual response
+    feedback = result["choices"][0]["message"]["content"]
+
+    return json.loads(feedback)
+
+def productivity_analysis_job():
+
+    global latest_productivity_feedback
+
+    with app.app_context():
+
+        users = User.query.all()
+
+        for user in users:
+
+            try:
+                feedback = generate_productivity_feedback(user.id)
+
+                latest_productivity_feedback[user.id] = feedback
+
+                print(f"Updated productivity feedback for user {user.id}")
+
+            except Exception as e:
+                print(f"Error analyzing user {user.id}: {e}")
+
+@app.route('/productivity_feedback')
+@login_required
+def productivity_feedback():
+
+    feedback = latest_productivity_feedback.get(current_user.id)
+
+    if feedback is None:
+        return jsonify({
+            "status": "not_ready",
+            "message": "Productivity analysis has not been generated yet."
+        })
+
+    return jsonify(feedback)
+
+scheduler.add_job(
+    id="productivity_analysis",
+    func=productivity_analysis_job,
+    trigger="interval",
+    hours=6
+)
+
+scheduler.init_app(app)
+scheduler.start()
+
+if __name__ == "__main__":
+    app.run(debug=True)
