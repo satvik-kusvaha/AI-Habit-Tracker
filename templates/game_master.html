@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Game Master | Productivity RPG</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game_master.css') }}">
+</head>
+<body class="gm-page">
+<header>
+    <div class="nav-wrapper">
+        <div class="logo"><h1>Productivity RPG</h1></div>
+        <div class="buttons">
+            <a class="gm-back-link" href="{{ url_for('dashboard') }}">← Dashboard</a>
+            <div class="gold-display">
+                <span class="gold-icon">🪙</span>
+                <span>{{ current_user.rpg_player.gold if current_user.rpg_player else 0 }}</span>
+                <span class="gold-label">GOLD</span>
+            </div>
+        </div>
+    </div>
+</header>
+
+<main class="gm-layout">
+    <section class="gm-heading">
+        <div class="gm-eyebrow">YOUR PERSONAL ADVENTURE GUIDE</div>
+        <h1>AI Game Master</h1>
+        <p>Your real-world goals become quests. Your progress shapes the story.</p>
+    </section>
+
+    <section class="gm-campaign" aria-label="Campaign information">
+        <div class="gm-campaign-icon">✦</div>
+        <div>
+            <div class="gm-campaign-label">CURRENT CAMPAIGN</div>
+            <h2 id="campaignTitle">{{ campaign.title if campaign else "A New Adventure Awaits" }}</h2>
+            <p id="campaignSubtitle">{{ campaign.story_premise if campaign and campaign.story_premise else "Tell your Game Master what you want to accomplish, and begin your journey." }}</p>
+        </div>
+        <div class="gm-chapter">CHAPTER <span>{{ campaign.current_chapter if campaign else 1 }}</span></div>
+    </section>
+
+    <section class="gm-chat-card">
+        <div class="gm-chat-header">
+            <div class="gm-avatar">GM</div>
+            <div><h2>The Game Master</h2><p>Guiding your next real-world quest</p></div>
+            <span class="gm-online"><i></i> READY</span>
+        </div>
+
+        <div id="gmMessages" class="gm-messages" aria-live="polite">
+            {% if messages %}
+                {% for message in messages %}
+                <article class="gm-message {{ 'gm-user' if message.role == 'user' else 'gm-assistant' }}">
+                    <div class="gm-message-role">{{ 'YOU' if message.role == 'user' else 'GAME MASTER' }}</div>
+                    <div class="gm-message-content">{{ message.content }}</div>
+                </article>
+                {% endfor %}
+            {% else %}
+                <article class="gm-message gm-assistant">
+                    <div class="gm-message-role">GAME MASTER</div>
+                    <div class="gm-message-content">Welcome, adventurer. Every great campaign begins with a goal. What would you like to accomplish in your real world? Tell me about it, and together we'll turn it into a journey worth taking.</div>
+                </article>
+            {% endif %}
+        </div>
+
+        <form id="gmChatForm" class="gm-chat-form">
+            <label class="gm-sr-only" for="gmInput">Your message</label>
+            <textarea id="gmInput" maxlength="2000" rows="2" placeholder="Tell your Game Master what you're working toward..." required></textarea>
+            <button id="gmSend" type="submit"><span>Send</span><span aria-hidden="true">➤</span></button>
+        </form>
+        <div class="gm-chat-hint">Enter to send · Shift + Enter for a new line</div>
+    </section>
+
+    <aside class="gm-profile">
+        <div class="gm-profile-label">YOUR CURRENT CHARACTER</div>
+        <div class="gm-profile-stats">
+            <div><span>LEVEL</span><strong>{{ current_user.rpg_player.level if current_user.rpg_player else 1 }}</strong></div>
+            <div><span>XP</span><strong>{{ current_user.user_xp or 0 }} / 100</strong></div>
+            <div><span>GOLD</span><strong>{{ current_user.rpg_player.gold if current_user.rpg_player else 0 }}</strong></div>
+        </div>
+        <p>The Game Master uses your actual quests, recent activity, and character stats to personalize its guidance.</p>
+    </aside>
+</main>
+
+<script>
+    window.GAME_MASTER_CONFIG = {
+        chatUrl: {{ url_for('game_master_chat') | tojson }},
+        campaignId: {{ campaign.id if campaign else 'null' }}
+    };
+</script>
+<script src="{{ url_for('static', filename='js/game_master.js') }}"></script>
+</body>
+</html>
