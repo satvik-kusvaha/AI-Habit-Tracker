@@ -78,6 +78,23 @@ class Quest(db.Model):
     next_reset = db.Column(db.Date, nullable=True)
     status = db.Column(db.String(20), default="Active")
     created_at = db.Column(db.DateTime, default=datetime.now(UTC))
+
+    parent_quest_id = db.Column(
+    db.Integer,
+    db.ForeignKey('quests.id'),
+    nullable=True
+    )
+
+    quest_type = db.Column(
+        db.String(20),
+        default="Standard"
+    )
+
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey('game_master_campaign.id'),
+        nullable=True
+    )
 class QuestCompletion(db.Model):
     __tablename__ = 'quest_completions'
 
@@ -234,6 +251,49 @@ class WeaponInventory(db.Model):
 
     weapon = db.relationship(
         "WeaponModel"
+    )
+
+class GameMasterCampaign(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey('user.id'),
+        nullable=False
+    )
+
+    title = db.Column(db.String(150))
+    story_premise = db.Column(db.Text)
+
+    current_chapter = db.Column(
+        db.Integer,
+        default=1
+    )
+
+    summary = db.Column(db.Text)
+    is_active = db.Column(db.Boolean, default=True)
+
+class GameMasterMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey('user.id'),
+        nullable=False
+    )
+
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey('game_master_campaign.id'),
+        nullable=True
+    )
+
+    role = db.Column(db.String(20))
+    content = db.Column(db.Text)
+
+    created_at = db.Column(
+        db.DateTime,
+        default=datetime.now(UTC)
     )
     
 
