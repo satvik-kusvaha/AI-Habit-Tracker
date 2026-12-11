@@ -16,6 +16,8 @@ import sys
 from dotenv import load_dotenv
 import json
 from flask_apscheduler import APScheduler
+from ai.context_builder import build_player_context
+from ai.game_master import generate_game_master_response
 
 load_dotenv()
 sys.stdout.reconfigure(encoding="utf-8")
@@ -92,7 +94,7 @@ class Quest(db.Model):
 
     campaign_id = db.Column(
         db.Integer,
-        db.ForeignKey('game_master_campaign.id'),
+        db.ForeignKey('game_master_campaigns.id'),
         nullable=True
     )
 class QuestCompletion(db.Model):
@@ -254,48 +256,28 @@ class WeaponInventory(db.Model):
     )
 
 class GameMasterCampaign(db.Model):
+    __tablename__ = "game_master_campaigns"
+
     id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    title = db.Column(db.String(150), nullable=False, default="New Adventure")
+    story_premise = db.Column(db.Text, nullable=True)
+    current_chapter = db.Column(db.Integer, nullable=False, default=1)
+    summary = db.Column(db.Text, nullable=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
 
-    user_id = db.Column(
-        db.Integer,
-        db.ForeignKey('user.id'),
-        nullable=False
-    )
-
-    title = db.Column(db.String(150))
-    story_premise = db.Column(db.Text)
-
-    current_chapter = db.Column(
-        db.Integer,
-        default=1
-    )
-
-    summary = db.Column(db.Text)
-    is_active = db.Column(db.Boolean, default=True)
 
 class GameMasterMessage(db.Model):
+    __tablename__ = "game_master_messages"
+
     id = db.Column(db.Integer, primary_key=True)
-
-    user_id = db.Column(
-        db.Integer,
-        db.ForeignKey('user.id'),
-        nullable=False
-    )
-
-    campaign_id = db.Column(
-        db.Integer,
-        db.ForeignKey('game_master_campaign.id'),
-        nullable=True
-    )
-
-    role = db.Column(db.String(20))
-    content = db.Column(db.Text)
-
-    created_at = db.Column(
-        db.DateTime,
-        default=datetime.now(UTC)
-    )
-    
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    campaign_id = db.Column(db.Integer, db.ForeignKey("game_master_campaigns.id"), nullable=False, index=True)
+    role = db.Column(db.String(20), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
 
 # ======================
 # ROUTES
@@ -1623,6 +1605,198 @@ def productivity_feedback():
         })
 
     return jsonify(feedback)
+
+
+@app.route("/game-master", methods=["GET"])
+@login_required
+def game_master_page():
+    campaign = (
+        GameMasterCampaign.query
+        .filter_by(user_id=current_user.id, is_active=True)
+        .order_by(GameMasterCampaign.updated_at.desc())
+        .first()
+    )
+
+    messages = []
+    if campaign:
+        messages = (
+            GameMasterMessage.query
+            .filter_by(user_id=current_user.id, campaign_id=campaign.id)
+            .order_by(GameMasterMessage.id.asc())
+            .limit(40)
+            .all()
+        )
+
+    return render_template(
+        "game_master.html",
+        campaign=campaign,
+        messages=messages
+    )
+
+
+@app.route("/game-master/chat", methods=["POST"])
+@login_required
+def game_master_chat():
+    data = request.get_json(silent=True) or {}
+    user_message = data.get("message", "")
+
+    if not isinstance(user_message, str) or not user_message.strip():
+        return jsonify({"error": "Write a message before sending it."}), 400
+
+    user_message = user_message.strip()
+    if len(user_message) > 2000:
+        return jsonify({"error": "Please keep messages under 2,000 characters."}), 400
+
+    campaign_id = data.get("campaign_id")
+    if campaign_id is not None:
+        try:
+            campaign_id = int(campaign_id)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid campaign."}), 400
+
+        campaign = GameMasterCampaign.query.filter_by(
+            id=campaign_id,
+            user_id=current_user.id,
+            is_active=True
+        ).first()
+        if campaign is None:
+            return jsonify({"error": "Campaign not found."}), 404
+    else:
+        campaign = (
+            GameMasterCampaign.query
+            .filter_by(user_id=current_user.id, is_active=True)
+            .order_by(GameMasterCampaign.updated_at.desc())
+            .first()
+        )
+
+    is_new_campaign = campaign is None
+    if is_new_campaign:
+        campaign = GameMasterCampaign(
+            user_id=current_user.id,
+            title="Your First Adventure",
+            current_chapter=1
+        )
+
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
+    if player is None:
+        return jsonify({"error": "Your RPG character could not be found."}), 404
+
+    active_quests = (
+        Quest.query
+        .filter_by(user_id=current_user.id, status="Active", is_completed=False)
+        .order_by(Quest.due_date.asc())
+        .limit(12)
+        .all()
+    )
+    recent_completions = (
+        QuestCompletion.query
+        .filter_by(user_id=current_user.id)
+        .order_by(QuestCompletion.completed_at.desc())
+        .limit(10)
+        .all()
+    )
+    recent_failures = (
+        QuestFails.query
+        .filter_by(user_id=current_user.id)
+        .order_by(QuestFails.failed_at.desc())
+        .limit(5)
+        .all()
+    )
+
+    equipped_weapon = (
+        WeaponInventory.query
+        .filter_by(player_id=player.id, equipped=True)
+        .first()
+    )
+    equipped_armor = (
+        ArmorInventory.query
+        .filter_by(player_id=player.id, equipped=True)
+        .first()
+    )
+
+    try:
+        productivity = analyze_productivity(current_user.id, days=14)
+    except Exception:
+        productivity = {}
+
+    player_context = build_player_context(
+        user=current_user,
+        player=player,
+        active_quests=active_quests,
+        recent_completions=recent_completions,
+        recent_failures=recent_failures,
+        equipped_weapon=equipped_weapon,
+        equipped_armor=equipped_armor,
+        productivity=productivity
+    )
+
+    history = []
+    if not is_new_campaign:
+        prior_messages = (
+            GameMasterMessage.query
+            .filter_by(user_id=current_user.id, campaign_id=campaign.id)
+            .order_by(GameMasterMessage.id.desc())
+            .limit(12)
+            .all()
+        )
+        history = [
+            {"role": message.role, "content": message.content}
+            for message in reversed(prior_messages)
+        ]
+
+    history.append({"role": "user", "content": user_message})
+
+    try:
+        assistant_message = generate_game_master_response(
+            player_context=player_context,
+            conversation_history=history,
+            campaign_summary=campaign.summary
+        )
+    except Exception as error:
+        app.logger.exception("Game Master request failed: %s", error)
+        return jsonify({
+            "error": "The Game Master is temporarily unavailable. Please try again in a moment."
+        }), 503
+
+    try:
+        if is_new_campaign:
+            db.session.add(campaign)
+            db.session.flush()
+
+        db.session.add(GameMasterMessage(
+            user_id=current_user.id,
+            campaign_id=campaign.id,
+            role="user",
+            content=user_message
+        ))
+        db.session.add(GameMasterMessage(
+            user_id=current_user.id,
+            campaign_id=campaign.id,
+            role="assistant",
+            content=assistant_message
+        ))
+        campaign.updated_at = datetime.now(UTC)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Could not save Game Master conversation")
+        return jsonify({"error": "Your response was generated but could not be saved. Please try again."}), 500
+
+    return jsonify({
+        "success": True,
+        "campaign_id": campaign.id,
+        "campaign_title": campaign.title,
+        "user_message": user_message,
+        "assistant_message": assistant_message
+    })
+
+
+@app.cli.command("init-game-master-db")
+def init_game_master_db():
+    """Create the Game Master tables without changing existing tables."""
+    db.create_all()
+    print("Game Master database tables are ready.")
+
 
 scheduler.add_job(
     id="productivity_analysis",
