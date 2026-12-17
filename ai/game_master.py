@@ -183,7 +183,7 @@ Rules:
             continue
         if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 14:
             continue
-        if difficulty not in difficulties or repeatable not in repeat_options or category not in categories:
+        if not isinstance(difficulty, str) or difficulty not in difficulties:\n            continue\n        if not isinstance(repeatable, str) or repeatable not in repeat_options:\n            continue\n        if not isinstance(category, str) or category not in categories:
             continue
         validated.append({
             "title": title.strip()[:100],
