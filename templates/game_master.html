@@ -40,6 +40,22 @@
         <div class="gm-chapter">CHAPTER <span>{{ campaign.current_chapter if campaign else 1 }}</span></div>
     </section>
 
+
+    <section class="gm-quest-generator">
+        <div class="gm-quest-generator-heading">
+            <div>
+                <div class="gm-campaign-label">CAMPAIGN MISSIONS</div>
+                <h2>Suggested Side Quests</h2>
+                <p>Turn your main objective into manageable real-world tasks.</p>
+            </div>
+            <button id="generateQuestsButton" type="button">Generate Side Quests</button>
+        </div>
+        <div id="gmQuestSuggestions" class="gm-quest-suggestions">
+            <p class="gm-quest-empty">Your suggested missions will appear here.</p>
+        </div>
+        <p id="gmQuestStatus" class="gm-quest-status" aria-live="polite"></p>
+    </section>
+
     <section class="gm-chat-card">
         <div class="gm-chat-header">
             <div class="gm-avatar">GM</div>
@@ -84,7 +100,7 @@
 
 <script>
     window.GAME_MASTER_CONFIG = {
-        chatUrl: {{ url_for('game_master_chat') | tojson }},
+        chatUrl: {{ url_for('game_master_chat') | tojson }},\n        generateQuestsUrl: {{ url_for('game_master_generate_quests') | tojson }},\n        acceptQuestUrl: {{ url_for('game_master_accept_quest') | tojson }},
         campaignId: {{ campaign.id if campaign else 'null' }}
     };
 </script>
