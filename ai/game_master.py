@@ -118,8 +118,8 @@ Rules:
 - Do not add Markdown or text outside the JSON.
 """
     user_prompt = (
-        "MAIN CAMPAIGN OBJECTIVE:\\n" + campaign_objective +
-        "\\n\\nVERIFIED PLAYER CONTEXT:\\n" +
+        "MAIN CAMPAIGN OBJECTIVE:\n" + campaign_objective +
+        "\n\nVERIFIED PLAYER CONTEXT:\n" +
         json.dumps(player_context, ensure_ascii=False)
     )
     response = requests.post(
@@ -151,7 +151,7 @@ Rules:
         raise RuntimeError("The AI provider returned an invalid quest response.")
     cleaned = raw_content.strip()
     if cleaned.startswith("```"):
-        cleaned = cleaned.split("\\n", 1)[-1]
+        cleaned = cleaned.split("\n", 1)[-1]
         if cleaned.endswith("```"):
             cleaned = cleaned[:-3].strip()
     try:
