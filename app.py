@@ -1864,13 +1864,13 @@ def game_master_accept_quest():
     days = suggestion.get("relative_days")
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 100:
         return jsonify({"error": "Quest titles must be between 1 and 100 characters."}), 400
-    if not isinstance(description, str) or len(description) > 500:
-        return jsonify({"error": "Quest descriptions must be 500 characters or fewer."}), 400
-    if difficulty not in {"Easy", "Medium", "Hard"}:
+    if not isinstance(description, str) or not description.strip() or len(description) > 500:
+        return jsonify({"error": "Quest descriptions must be between 1 and 500 characters."}), 400
+    if not isinstance(difficulty, str) or difficulty not in {"Easy", "Medium", "Hard"}:
         return jsonify({"error": "Invalid quest difficulty."}), 400
-    if repeatable not in {"None", "Daily", "Weekly", "Monthly"}:
+    if not isinstance(repeatable, str) or repeatable not in {"None", "Daily", "Weekly", "Monthly"}:
         return jsonify({"error": "Invalid repeat setting."}), 400
-    if category not in {"Fitness", "Learning", "Reviewing", "Reading", "Other"}:
+    if not isinstance(category, str) or category not in {"Fitness", "Learning", "Reviewing", "Reading", "Other"}:
         return jsonify({"error": "Invalid quest category."}), 400
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 14:
         return jsonify({"error": "Invalid quest due date."}), 400
