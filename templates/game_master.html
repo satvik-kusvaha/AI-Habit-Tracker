@@ -100,7 +100,9 @@
 
 <script>
     window.GAME_MASTER_CONFIG = {
-        chatUrl: {{ url_for('game_master_chat') | tojson }},\n        generateQuestsUrl: {{ url_for('game_master_generate_quests') | tojson }},\n        acceptQuestUrl: {{ url_for('game_master_accept_quest') | tojson }},
+        chatUrl: {{ url_for('game_master_chat') | tojson }},
+        generateQuestsUrl: {{ url_for('game_master_generate_quests') | tojson }},
+        acceptQuestUrl: {{ url_for('game_master_accept_quest') | tojson }},
         campaignId: {{ campaign.id if campaign else 'null' }}
     };
 </script>
