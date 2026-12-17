@@ -89,6 +89,115 @@ def generate_game_master_response(player_context, conversation_history, campaign
 
 
 
+
+def generate_campaign_quests(campaign_objective, player_context):
+    """Generate a small, validated set of real-world side-quest suggestions."""
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY is not configured.")
+    model = os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)
+    system_prompt = """Create 3 practical side quests that help the player make gradual progress toward the campaign's real-world main objective.
+
+Return ONLY valid JSON in this exact shape:
+{"quests":[{"title":"Short task title","description":"Specific, actionable instructions","relative_days":2,"difficulty":"Easy","repeatable":"None","category":"Learning"}]}
+
+Rules:
+- Return exactly 3 distinct suggestions.
+- Each quest must be a real-world action, not a fictional activity.
+- Make each task specific, achievable, and measurable.
+- relative_days must be an integer from 1 to 14.
+- difficulty must be Easy, Medium, or Hard.
+- repeatable must be None, Daily, Weekly, or Monthly. Prefer None.
+- category must be Fitness, Learning, Reviewing, Reading, or Other.
+- Keep title under 100 characters and description under 500 characters.
+- Avoid duplicating existing active quests.
+- Consider current workload; keep suggestions small and manageable.
+- Do not invent the player's schedule, resources, abilities, or history.
+- For athletic goals, keep suggestions age-appropriate and emphasize sound technique, coach guidance, and recovery. Never suggest extreme training or ignoring pain.
+- Do not include XP, gold, rewards, or changes to game state.
+- Do not add Markdown or text outside the JSON.
+"""
+    user_prompt = (
+        "MAIN CAMPAIGN OBJECTIVE:\\n" + campaign_objective +
+        "\\n\\nVERIFIED PLAYER CONTEXT:\\n" +
+        json.dumps(player_context, ensure_ascii=False)
+    )
+    response = requests.post(
+        OPENROUTER_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-OpenRouter-Title": "Productivity RPG",
+        },
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.55,
+            "max_tokens": 900,
+            "response_format": {"type": "json_object"},
+        },
+        timeout=(10, 60),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError("The AI provider returned an empty quest response.")
+    raw_content = choices[0].get("message", {}).get("content")
+    if not isinstance(raw_content, str) or not raw_content.strip():
+        raise RuntimeError("The AI provider returned an invalid quest response.")
+    cleaned = raw_content.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\\n", 1)[-1]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].strip()
+    try:
+        result = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start < 0 or end <= start:
+            raise RuntimeError("The AI provider did not return valid quest JSON.")
+        result = json.loads(cleaned[start:end + 1])
+    raw_quests = result.get("quests")
+    if not isinstance(raw_quests, list):
+        raise RuntimeError("The AI provider returned an invalid quest list.")
+    difficulties = {"Easy", "Medium", "Hard"}
+    repeat_options = {"None", "Daily", "Weekly", "Monthly"}
+    categories = {"Fitness", "Learning", "Reviewing", "Reading", "Other"}
+    validated = []
+    for item in raw_quests[:3]:
+        if not isinstance(item, dict):
+            continue
+        title = item.get("title")
+        description = item.get("description")
+        days = item.get("relative_days")
+        difficulty = item.get("difficulty")
+        repeatable = item.get("repeatable")
+        category = item.get("category")
+        if not isinstance(title, str) or not title.strip():
+            continue
+        if not isinstance(description, str) or not description.strip():
+            continue
+        if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 14:
+            continue
+        if difficulty not in difficulties or repeatable not in repeat_options or category not in categories:
+            continue
+        validated.append({
+            "title": title.strip()[:100],
+            "description": description.strip()[:500],
+            "relative_days": days,
+            "difficulty": difficulty,
+            "repeatable": repeatable,
+            "category": category,
+        })
+    if not validated:
+        raise RuntimeError("The AI provider did not return any usable quest suggestions.")
+    return validated
+
+
 def generate_campaign_setup(player_context, player_goal):
     """Generate validated campaign metadata for a player's first goal."""
     api_key = os.getenv("OPENROUTER_API_KEY")
