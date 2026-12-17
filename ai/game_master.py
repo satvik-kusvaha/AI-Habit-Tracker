@@ -1,5 +1,6 @@
 """OpenRouter integration for the hybrid productivity-RPG Game Master."""
 
+import json
 import os
 import requests
 
@@ -85,3 +86,105 @@ def generate_game_master_response(player_context, conversation_history, campaign
         raise RuntimeError("The AI provider returned an invalid response.")
 
     return content.strip()
+
+
+
+def generate_campaign_setup(player_context, player_goal):
+    """Generate validated campaign metadata for a player's first goal."""
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY is not configured.")
+
+    model = os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)
+    setup_prompt = """You are creating the opening of a Productivity RPG campaign.
+The player's real-world goal must remain the actual objective; fantasy is only the narrative theme.
+
+Return ONLY valid JSON with exactly these four string keys:
+{
+  "campaign_title": "A concise fantasy campaign title",
+  "story_premise": "A short, engaging fantasy premise connected to the goal",
+  "main_objective": "A clear, measurable statement of the player's real-world goal",
+  "opening_message": "A welcoming Game Master response that acknowledges the goal and explains the campaign's direction"
+}
+
+Rules:
+- Do not use Markdown fences or add text outside the JSON.
+- Keep the title under 100 characters.
+- Keep the premise under 500 characters.
+- Keep the objective under 350 characters.
+- Keep the opening message under 1,000 characters.
+- Do not promise a specific result or deadline that cannot be guaranteed.
+- Break ambitious goals into gradual, realistic progress.
+- For athletic goals, emphasize safe, age-appropriate, coach-guided training, sound technique, and recovery. Never encourage extreme training or ignoring pain.
+- Do not invent the player's abilities, schedule, resources, or history.
+- The objective must describe the goal the player actually stated, not replace it with a different goal.
+"""
+
+    user_prompt = (
+        "PLAYER'S GOAL:\\n" + player_goal +
+        "\\n\\nVERIFIED PLAYER CONTEXT:\\n" +
+        json.dumps(player_context, ensure_ascii=False)
+    )
+
+    response = requests.post(
+        OPENROUTER_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-OpenRouter-Title": "Productivity RPG",
+        },
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": setup_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.65,
+            "max_tokens": 500,
+            "response_format": {"type": "json_object"},
+        },
+        timeout=(10, 60),
+    )
+    response.raise_for_status()
+
+    payload = response.json()
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError("The AI provider returned an empty campaign response.")
+
+    raw_content = choices[0].get("message", {}).get("content")
+    if not isinstance(raw_content, str) or not raw_content.strip():
+        raise RuntimeError("The AI provider returned an invalid campaign response.")
+
+    # Some providers wrap JSON in Markdown despite being asked not to.
+    cleaned = raw_content.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\\n", 1)[-1]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].strip()
+
+    try:
+        campaign = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start < 0 or end <= start:
+            raise RuntimeError("The AI provider did not return valid campaign JSON.")
+        campaign = json.loads(cleaned[start:end + 1])
+
+    required = {
+        "campaign_title": 150,
+        "story_premise": 800,
+        "main_objective": 500,
+        "opening_message": 1500,
+    }
+    validated = {}
+    for key, max_length in required.items():
+        value = campaign.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise RuntimeError(f"The campaign response is missing {key}.")
+        value = value.strip()
+        if len(value) > max_length:
+            value = value[:max_length].rsplit(" ", 1)[0]
+        validated[key] = value
+
+    return validated
