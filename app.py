@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 import json
 from flask_apscheduler import APScheduler
 from ai.context_builder import build_player_context
-from ai.game_master import generate_game_master_response, generate_campaign_setup
+from ai.game_master import generate_game_master_response, generate_campaign_setup, generate_campaign_quests
 
 load_dotenv()
 sys.stdout.reconfigure(encoding="utf-8")
@@ -1797,6 +1797,115 @@ def game_master_chat():
         "campaign_objective": campaign.summary or campaign_objective,
         "user_message": user_message,
         "assistant_message": assistant_message
+    })
+
+
+
+@app.route("/game-master/generate-quests", methods=["POST"])
+@login_required
+def game_master_generate_quests():
+    data = request.get_json(silent=True) or {}
+    try:
+        campaign_id = int(data.get("campaign_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid campaign is required."}), 400
+    campaign = GameMasterCampaign.query.filter_by(
+        id=campaign_id, user_id=current_user.id, is_active=True
+    ).first()
+    if campaign is None:
+        return jsonify({"error": "Campaign not found."}), 404
+    if not campaign.summary:
+        return jsonify({"error": "Set a campaign objective before generating quests."}), 400
+    active_quests = Quest.query.filter_by(
+        user_id=current_user.id, status="Active", is_completed=False
+    ).order_by(Quest.due_date.asc()).limit(15).all()
+    player_context = {
+        "today": date.today().isoformat(),
+        "active_quests": [
+            {
+                "title": q.task_title,
+                "description": q.task_description or "",
+                "due_date": q.due_date.isoformat() if q.due_date else None,
+                "difficulty": q.difficulty,
+                "category": q.category,
+            } for q in active_quests
+        ],
+        "active_quest_count": len(active_quests),
+    }
+    try:
+        suggestions = generate_campaign_quests(campaign.summary, player_context)
+    except Exception:
+        app.logger.exception("Could not generate campaign quests")
+        return jsonify({"error": "The Game Master could not generate quests right now. Please try again."}), 503
+    return jsonify({"success": True, "quests": suggestions})
+
+
+@app.route("/game-master/accept-quest", methods=["POST"])
+@login_required
+def game_master_accept_quest():
+    data = request.get_json(silent=True) or {}
+    try:
+        campaign_id = int(data.get("campaign_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid campaign is required."}), 400
+    campaign = GameMasterCampaign.query.filter_by(
+        id=campaign_id, user_id=current_user.id, is_active=True
+    ).first()
+    if campaign is None:
+        return jsonify({"error": "Campaign not found."}), 404
+    suggestion = data.get("quest")
+    if not isinstance(suggestion, dict):
+        return jsonify({"error": "Invalid quest suggestion."}), 400
+    title = suggestion.get("title")
+    description = suggestion.get("description")
+    difficulty = suggestion.get("difficulty")
+    repeatable = suggestion.get("repeatable")
+    category = suggestion.get("category")
+    days = suggestion.get("relative_days")
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 100:
+        return jsonify({"error": "Quest titles must be between 1 and 100 characters."}), 400
+    if not isinstance(description, str) or len(description) > 500:
+        return jsonify({"error": "Quest descriptions must be 500 characters or fewer."}), 400
+    if difficulty not in {"Easy", "Medium", "Hard"}:
+        return jsonify({"error": "Invalid quest difficulty."}), 400
+    if repeatable not in {"None", "Daily", "Weekly", "Monthly"}:
+        return jsonify({"error": "Invalid repeat setting."}), 400
+    if category not in {"Fitness", "Learning", "Reviewing", "Reading", "Other"}:
+        return jsonify({"error": "Invalid quest category."}), 400
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 14:
+        return jsonify({"error": "Invalid quest due date."}), 400
+    title = title.strip()
+    duplicate = Quest.query.filter_by(
+        user_id=current_user.id, task_title=title, is_completed=False
+    ).first()
+    if duplicate:
+        return jsonify({"error": "A quest with this title is already active."}), 409
+    today = date.today()
+    reset_rules = {
+        "Daily": timedelta(days=1),
+        "Weekly": timedelta(weeks=1),
+        "Monthly": relativedelta(months=1),
+    }
+    rule = reset_rules.get(repeatable)
+    new_quest = Quest(
+        user_id=current_user.id,
+        task_title=title,
+        task_description=description.strip(),
+        due_date=today + timedelta(days=days),
+        difficulty=difficulty,
+        repeatable=repeatable,
+        category=category,
+        is_completed=False,
+        next_reset=today + rule if rule else None,
+        created_at=datetime.now(UTC),
+        status="Active"
+    )
+    db.session.add(new_quest)
+    db.session.commit()
+    return jsonify({
+        "success": True,
+        "quest_id": new_quest.id,
+        "message": "Quest added to your dashboard."
     })
 
 
