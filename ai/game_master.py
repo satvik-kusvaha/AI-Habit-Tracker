@@ -121,8 +121,8 @@ Rules:
 """
 
     user_prompt = (
-        "PLAYER'S GOAL:\\n" + player_goal +
-        "\\n\\nVERIFIED PLAYER CONTEXT:\\n" +
+        "PLAYER'S GOAL:\n" + player_goal +
+        "\n\nVERIFIED PLAYER CONTEXT:\n" +
         json.dumps(player_context, ensure_ascii=False)
     )
 
@@ -159,7 +159,7 @@ Rules:
     # Some providers wrap JSON in Markdown despite being asked not to.
     cleaned = raw_content.strip()
     if cleaned.startswith("```"):
-        cleaned = cleaned.split("\\n", 1)[-1]
+        cleaned = cleaned.split("\n", 1)[-1]
         if cleaned.endswith("```"):
             cleaned = cleaned[:-3].strip()
 
