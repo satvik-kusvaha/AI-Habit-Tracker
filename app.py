@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 import json
 from flask_apscheduler import APScheduler
 from ai.context_builder import build_player_context
-from ai.game_master import generate_game_master_response
+from ai.game_master import generate_game_master_response, generate_campaign_setup
 
 load_dotenv()
 sys.stdout.reconfigure(encoding="utf-8")
@@ -1731,12 +1731,26 @@ def game_master_chat():
 
     history.append({"role": "user", "content": user_message})
 
+    campaign_objective = campaign.summary or ""
+
     try:
-        assistant_message = generate_game_master_response(
-            player_context=player_context,
-            conversation_history=history,
-            campaign_summary=campaign.summary
-        )
+        if is_new_campaign:
+            campaign_setup = generate_campaign_setup(
+                player_context=player_context,
+                player_goal=user_message
+            )
+            campaign.title = campaign_setup["campaign_title"]
+            campaign.story_premise = campaign_setup["story_premise"]
+            # Reuse the existing summary column to store the campaign's main objective.
+            campaign.summary = campaign_setup["main_objective"]
+            campaign_objective = campaign_setup["main_objective"]
+            assistant_message = campaign_setup["opening_message"]
+        else:
+            assistant_message = generate_game_master_response(
+                player_context=player_context,
+                conversation_history=history,
+                campaign_summary=campaign.summary
+            )
     except Exception as error:
         app.logger.exception("Game Master request failed: %s", error)
         return jsonify({
@@ -1771,6 +1785,8 @@ def game_master_chat():
         "success": True,
         "campaign_id": campaign.id,
         "campaign_title": campaign.title,
+        "campaign_story_premise": campaign.story_premise or "",
+        "campaign_objective": campaign.summary or campaign_objective,
         "user_message": user_message,
         "assistant_message": assistant_message
     })
