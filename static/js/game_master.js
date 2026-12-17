@@ -6,6 +6,9 @@
     const campaignTitle = document.getElementById("campaignTitle");
     const campaignSubtitle = document.getElementById("campaignSubtitle");
     const campaignObjective = document.getElementById("campaignObjective");
+    const generateQuestsButton = document.getElementById("generateQuestsButton");
+    const questSuggestions = document.getElementById("gmQuestSuggestions");
+    const questStatus = document.getElementById("gmQuestStatus");
     let campaignId = window.GAME_MASTER_CONFIG.campaignId;
 
     function addMessage(role, content) {
@@ -58,6 +61,74 @@
             messages.scrollTop = messages.scrollHeight;
         }
     }
+
+
+    function renderQuestSuggestions(quests) {
+        questSuggestions.replaceChildren();
+        quests.forEach(quest => {
+            const card = document.createElement("article");
+            card.className = "gm-suggested-quest";
+            const title = document.createElement("h3");
+            title.textContent = quest.title;
+            const description = document.createElement("p");
+            description.textContent = quest.description;
+            const details = document.createElement("div");
+            details.className = "gm-suggested-quest-details";
+            details.textContent = quest.difficulty + " · " + quest.category + " · Due in " + quest.relative_days + " day(s)";
+            const accept = document.createElement("button");
+            accept.type = "button";
+            accept.className = "gm-accept-quest";
+            accept.textContent = "Add to My Quests";
+            accept.addEventListener("click", async () => {
+                accept.disabled = true;
+                accept.textContent = "Adding...";
+                try {
+                    const response = await fetch(window.GAME_MASTER_CONFIG.acceptQuestUrl, {
+                        method: "POST",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify({campaign_id: campaignId, quest: quest})
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || "Could not add this quest.");
+                    accept.textContent = "Added to Dashboard ✓";
+                    card.classList.add("gm-quest-accepted");
+                    questStatus.textContent = data.message;
+                } catch (error) {
+                    accept.disabled = false;
+                    accept.textContent = "Try Again";
+                    questStatus.textContent = error.message;
+                }
+            });
+            card.append(title, description, details, accept);
+            questSuggestions.appendChild(card);
+        });
+    }
+
+    generateQuestsButton.addEventListener("click", async () => {
+        if (!campaignId) {
+            questStatus.textContent = "Start a campaign before generating side quests.";
+            return;
+        }
+        generateQuestsButton.disabled = true;
+        generateQuestsButton.textContent = "Generating...";
+        questStatus.textContent = "The Game Master is planning your missions...";
+        try {
+            const response = await fetch(window.GAME_MASTER_CONFIG.generateQuestsUrl, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({campaign_id: campaignId})
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Could not generate quests.");
+            renderQuestSuggestions(data.quests || []);
+            questStatus.textContent = "Choose which suggestions you want to add to your dashboard.";
+        } catch (error) {
+            questStatus.textContent = error.message;
+        } finally {
+            generateQuestsButton.disabled = false;
+            generateQuestsButton.textContent = "Generate Side Quests";
+        }
+    });
 
     form.addEventListener("submit", event => {
         event.preventDefault();
