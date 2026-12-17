@@ -5,6 +5,7 @@
     const messages = document.getElementById("gmMessages");
     const campaignTitle = document.getElementById("campaignTitle");
     const campaignSubtitle = document.getElementById("campaignSubtitle");
+    const campaignObjective = document.getElementById("campaignObjective");
     let campaignId = window.GAME_MASTER_CONFIG.campaignId;
 
     function addMessage(role, content) {
@@ -45,9 +46,8 @@
             campaignId = data.campaign_id;
             window.GAME_MASTER_CONFIG.campaignId = campaignId;
             if (data.campaign_title) campaignTitle.textContent = data.campaign_title;
-            if (campaignSubtitle.textContent.includes("Tell your Game Master")) {
-                campaignSubtitle.textContent = "Your real-world goals shape this ongoing adventure.";
-            }
+            if (data.campaign_story_premise) campaignSubtitle.textContent = data.campaign_story_premise;
+            if (data.campaign_objective) campaignObjective.textContent = "MAIN OBJECTIVE: " + data.campaign_objective;
         } catch (error) {
             pending.querySelector(".gm-message-content").textContent = error.message;
             input.value = message;
