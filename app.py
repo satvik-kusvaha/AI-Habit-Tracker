@@ -1732,12 +1732,20 @@ def game_master_chat():
     history.append({"role": "user", "content": user_message})
 
     campaign_objective = campaign.summary or ""
+    # Existing campaigns created before structured setup have no premise or objective.
+    needs_campaign_setup = is_new_campaign or (
+        not campaign.story_premise and not campaign.summary
+    )
 
     try:
-        if is_new_campaign:
+        if needs_campaign_setup:
+            original_goal = next(
+                (item["content"] for item in history if item["role"] == "user"),
+                user_message
+            )
             campaign_setup = generate_campaign_setup(
                 player_context=player_context,
-                player_goal=user_message
+                player_goal=original_goal
             )
             campaign.title = campaign_setup["campaign_title"]
             campaign.story_premise = campaign_setup["story_premise"]
