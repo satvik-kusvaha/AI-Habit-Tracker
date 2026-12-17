@@ -136,7 +136,7 @@ Rules:
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": 0.55,
-            "max_tokens": 900,
+            "max_tokens": 2500,
             "response_format": {"type": "json_object"},
         },
         timeout=(10, 60),
@@ -148,7 +148,10 @@ Rules:
         raise RuntimeError("The AI provider returned an empty quest response.")
     raw_content = choices[0].get("message", {}).get("content")
     if not isinstance(raw_content, str) or not raw_content.strip():
-        raise RuntimeError("The AI provider returned an invalid quest response.")
+        raise RuntimeError(
+            "The AI provider returned an invalid quest response "
+            f"(finish_reason={choices[0].get('finish_reason')!r})."
+        )
     cleaned = raw_content.strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.split("\n", 1)[-1]
@@ -253,7 +256,7 @@ Rules:
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": 0.65,
-            "max_tokens": 500,
+            "max_tokens": 1500,
             "response_format": {"type": "json_object"},
         },
         timeout=(10, 60),
@@ -267,7 +270,10 @@ Rules:
 
     raw_content = choices[0].get("message", {}).get("content")
     if not isinstance(raw_content, str) or not raw_content.strip():
-        raise RuntimeError("The AI provider returned an invalid campaign response.")
+        raise RuntimeError(
+            "The AI provider returned an invalid campaign response "
+            f"(finish_reason={choices[0].get('finish_reason')!r})."
+        )
 
     # Some providers wrap JSON in Markdown despite being asked not to.
     cleaned = raw_content.strip()

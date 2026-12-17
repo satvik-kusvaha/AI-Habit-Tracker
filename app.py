@@ -450,7 +450,7 @@ def fail_quest():
         fail_record = QuestFails(
             user_id=current_user.id,
             quest_id=quest.id,
-            failed_at=date.now(UTC),
+            failed_at=date.today(),
             difficulty=quest.difficulty,
             category=quest.category
         )
@@ -1814,8 +1814,6 @@ def game_master_generate_quests():
     ).first()
     if campaign is None:
         return jsonify({"error": "Campaign not found."}), 404
-    if not campaign.summary:
-        return jsonify({"error": "Set a campaign objective before generating quests."}), 400
     active_quests = Quest.query.filter_by(
         user_id=current_user.id, status="Active", is_completed=False
     ).order_by(Quest.due_date.asc()).limit(15).all()
@@ -1832,6 +1830,34 @@ def game_master_generate_quests():
         ],
         "active_quest_count": len(active_quests),
     }
+
+    # Campaigns created before structured setup have no saved objective yet.
+    # Build one from the player's first message instead of refusing to generate.
+    if not campaign.summary:
+        first_message = (
+            GameMasterMessage.query
+            .filter_by(user_id=current_user.id, campaign_id=campaign.id, role="user")
+            .order_by(GameMasterMessage.id.asc())
+            .first()
+        )
+        if first_message is None:
+            return jsonify({
+                "error": "Tell your Game Master your goal in the chat first, then generate side quests."
+            }), 400
+        try:
+            setup = generate_campaign_setup(
+                player_context=player_context,
+                player_goal=first_message.content
+            )
+            campaign.title = setup["campaign_title"]
+            campaign.story_premise = setup["story_premise"]
+            campaign.summary = setup["main_objective"]
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("Could not set up legacy campaign objective")
+            return jsonify({"error": "The Game Master could not set up this campaign right now. Please try again."}), 503
+
     try:
         suggestions = generate_campaign_quests(campaign.summary, player_context)
     except Exception:
