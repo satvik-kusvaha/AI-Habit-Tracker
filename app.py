@@ -5,7 +5,7 @@ from dateutil.relativedelta import relativedelta
 from flask import Flask, jsonify, render_template, request, redirect, url_for, flash, session
 from flask_login import UserMixin, login_user, LoginManager, current_user, logout_user, login_required
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func
+from sqlalchemy import func, UniqueConstraint
 from werkzeug.security import generate_password_hash, check_password_hash
 from forms import RegisterForm, LoginForm, QuestForm, AIQuestForm
 from rpg.combat import battle, battle_turn
@@ -288,7 +288,7 @@ class GameMasterChapter(db.Model):
     """Stores one generated story transition for each unlocked campaign chapter."""
     __tablename__ = "game_master_chapters"
     __table_args__ = (
-        db.UniqueConstraint("campaign_id", "chapter_number", name="uq_campaign_chapter"),
+        UniqueConstraint("campaign_id", "chapter_number", name="uq_campaign_chapter"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -1877,6 +1877,12 @@ def game_master_chat():
             campaign_memory += "\n\nPREVIOUS STORY DEVELOPMENTS:\n" + "\n".join(
                 f"Chapter {event.chapter_number}: {event.story_summary}"
                 for event in prior_chapters
+            )
+
+        if chapter_event is not None:
+            campaign_memory += (
+                f"\n\nCURRENT CHAPTER {chapter_event.chapter_number}: "
+                f"{chapter_event.story_summary}"
             )
 
         if chapter_event is None:
