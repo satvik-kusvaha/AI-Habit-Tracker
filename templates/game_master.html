@@ -41,6 +41,25 @@
     </section>
 
 
+    <section class="gm-world-panel" aria-label="Campaign world">
+        <div class="gm-world-heading">
+            <div>
+                <div class="gm-campaign-label">YOUR CAMPAIGN WORLD</div>
+                <h2>World Explorer</h2>
+                <p>Explore your current surroundings and keep track of discovered places.</p>
+            </div>
+            <span id="gmWorldChapter" class="gm-world-chapter">CHAPTER {{ campaign.current_chapter if campaign else 1 }}</span>
+        </div>
+        <div id="gmCurrentLocation" class="gm-current-location">
+            <div class="gm-world-loading">Your campaign location will appear here once your adventure begins.</div>
+        </div>
+        <div class="gm-location-heading">LOCATIONS</div>
+        <div id="gmLocations" class="gm-locations">
+            <p class="gm-world-empty">Start a campaign to reveal your world.</p>
+        </div>
+        <p id="gmWorldStatus" class="gm-world-status" aria-live="polite"></p>
+    </section>
+
     <section class="gm-quest-generator">
         <div class="gm-quest-generator-heading">
             <div>
@@ -103,6 +122,7 @@
         chatUrl: {{ url_for('game_master_chat') | tojson }},
         generateQuestsUrl: {{ url_for('game_master_generate_quests') | tojson }},
         acceptQuestUrl: {{ url_for('game_master_accept_quest') | tojson }},
+        worldUrl: {{ url_for('game_master_world') | tojson }},
         campaignId: {{ campaign.id if campaign else 'null' }}
     };
 </script>
