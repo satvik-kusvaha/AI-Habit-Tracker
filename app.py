@@ -427,23 +427,35 @@ def quest():
 @app.route('/complete_quest', methods=['POST'])
 @login_required
 def complete_quest():
-    data = request.get_json()
-    quest_id = data["id"]
+    data = request.get_json(silent=True) or {}
+
+    try:
+        quest_id = int(data.get("id"))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "message": "Invalid quest."}), 400
 
     quest = Quest.query.get(quest_id)
-    quest.status = "Completed"
 
+    if quest is None:
+        return jsonify({"success": False, "message": "Quest not found."}), 404
+
+    # Verify ownership before changing any quest or player data.
     if quest.user_id != current_user.id:
         return jsonify({"success": False}), 403
-    
-    if quest.difficulty == "Easy":
-        current_user.user_xp += 10
 
-    elif quest.difficulty == "Medium":
-        current_user.user_xp += 20
+    if quest.is_completed:
+        return jsonify({
+            "success": False,
+            "message": "This quest has already been completed."
+        }), 409
 
-    elif quest.difficulty == "Hard":
-        current_user.user_xp += 30
+    xp_rewards = {
+        "Easy": 10,
+        "Medium": 20,
+        "Hard": 30
+    }
+    xp_earned = xp_rewards.get(quest.difficulty, 0)
+    current_user.user_xp += xp_earned
 
     completion = QuestCompletion(
         user_id=current_user.id,
@@ -451,18 +463,66 @@ def complete_quest():
         completed_at=date.today(),
         difficulty=quest.difficulty,
         category=quest.category,
-        xp_earned=10 if quest.difficulty == "Easy" 
-                    else 20 if quest.difficulty == "Medium" 
-                    else 30 
-        )
+        xp_earned=xp_earned
+    )
     db.session.add(completion)
     quest.is_completed = True
     quest.status = "Completed"
+
+    campaign_progress = None
+    campaign_link = GameMasterCampaignQuest.query.filter_by(
+        quest_id=quest.id,
+        user_id=current_user.id
+    ).first()
+
+    if campaign_link:
+        campaign = GameMasterCampaign.query.filter_by(
+            id=campaign_link.campaign_id,
+            user_id=current_user.id,
+            is_active=True
+        ).first()
+
+        if campaign:
+            # Count distinct linked quests with at least one completion.
+            # Repeat completions of a recurring quest only count once.
+            completed_campaign_quests = (
+                db.session.query(func.count(func.distinct(GameMasterCampaignQuest.quest_id)))
+                .join(
+                    QuestCompletion,
+                    QuestCompletion.quest_id == GameMasterCampaignQuest.quest_id
+                )
+                .filter(
+                    GameMasterCampaignQuest.campaign_id == campaign.id,
+                    GameMasterCampaignQuest.user_id == current_user.id,
+                    QuestCompletion.user_id == current_user.id
+                )
+                .scalar()
+            ) or 0
+
+            # One chapter is earned for every three distinct campaign quests.
+            target_chapter = 1 + (completed_campaign_quests // 3)
+            chapter_advanced = target_chapter > campaign.current_chapter
+
+            if chapter_advanced:
+                campaign.current_chapter = target_chapter
+                campaign.updated_at = datetime.now(UTC)
+
+            progress_in_chapter = completed_campaign_quests % 3
+            campaign_progress = {
+                "campaign_id": campaign.id,
+                "current_chapter": campaign.current_chapter,
+                "completed_campaign_quests": completed_campaign_quests,
+                "quests_completed_in_chapter": progress_in_chapter,
+                "quests_required_for_next_chapter": 3 - progress_in_chapter,
+                "chapter_advanced": chapter_advanced
+            }
+
     db.session.commit()
 
     return jsonify({
         "success": True,
         "xp": current_user.user_xp,
+        "campaign_progress": campaign_progress
     })
 
 @app.route('/fail_quest', methods=['POST'])
