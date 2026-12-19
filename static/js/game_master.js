@@ -11,6 +11,11 @@
     const questSuggestions = document.getElementById("gmQuestSuggestions");
     const questStatus = document.getElementById("gmQuestStatus");
     let campaignId = window.GAME_MASTER_CONFIG.campaignId;
+    const currentLocation = document.getElementById("gmCurrentLocation");
+    const locationsContainer = document.getElementById("gmLocations");
+    const worldChapter = document.getElementById("gmWorldChapter");
+    const worldStatus = document.getElementById("gmWorldStatus");
+
 
     function addMessage(role, content) {
         const article = document.createElement("article");
@@ -25,6 +30,66 @@
         messages.appendChild(article);
         messages.scrollTop = messages.scrollHeight;
         return article;
+    }
+
+    function renderWorld(world) {
+        if (worldChapter) worldChapter.textContent = "CHAPTER " + world.current_chapter;
+
+        currentLocation.replaceChildren();
+        if (world.current_location) {
+            const tag = document.createElement("span");
+            tag.className = "gm-current-tag";
+            tag.textContent = "CURRENT LOCATION";
+            const title = document.createElement("h3");
+            title.textContent = world.current_location.name;
+            const description = document.createElement("p");
+            description.textContent = world.current_location.description;
+            currentLocation.append(tag, title, description);
+        } else {
+            const empty = document.createElement("p");
+            empty.className = "gm-world-empty";
+            empty.textContent = "Your campaign does not have a current location yet.";
+            currentLocation.appendChild(empty);
+        }
+
+        locationsContainer.replaceChildren();
+        (world.locations || []).forEach(location => {
+            const card = document.createElement("article");
+            card.className = "gm-location-card" + (location.status === "locked" ? " is-locked" : "");
+            const title = document.createElement("h3");
+            title.textContent = (location.status === "locked" ? "🔒 " : "📍 ") + location.name;
+            const description = document.createElement("p");
+            description.textContent = location.description;
+            const meta = document.createElement("span");
+            meta.className = "gm-location-meta";
+            meta.textContent = location.is_current ? "Current location" :
+                (location.status === "locked" ? "Locked · Chapter " : "Discovered · Chapter ") +
+                location.chapter_number;
+            card.append(title, description, meta);
+            locationsContainer.appendChild(card);
+        });
+
+        if (!world.locations || world.locations.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "gm-world-empty";
+            empty.textContent = "No locations have been discovered yet.";
+            locationsContainer.appendChild(empty);
+        }
+    }
+
+    async function loadWorld() {
+        if (!campaignId) return;
+        try {
+            const url = new URL(window.GAME_MASTER_CONFIG.worldUrl, window.location.origin);
+            url.searchParams.set("campaign_id", campaignId);
+            const response = await fetch(url);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Could not load the campaign world.");
+            renderWorld(data);
+            worldStatus.textContent = "";
+        } catch (error) {
+            worldStatus.textContent = error.message;
+        }
     }
 
     async function sendMessage() {
@@ -53,6 +118,7 @@
             if (data.campaign_story_premise) campaignSubtitle.textContent = data.campaign_story_premise;
             if (data.campaign_objective) campaignObjective.textContent = "MAIN OBJECTIVE: " + data.campaign_objective;
             if (data.current_chapter && campaignChapter) campaignChapter.textContent = data.current_chapter;
+            await loadWorld();
         } catch (error) {
             pending.querySelector(".gm-message-content").textContent = error.message;
             input.value = message;
@@ -145,4 +211,5 @@
     });
 
     messages.scrollTop = messages.scrollHeight;
+    loadWorld();
 })();
