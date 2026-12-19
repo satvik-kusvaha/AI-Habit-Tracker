@@ -6,6 +6,7 @@
     const campaignTitle = document.getElementById("campaignTitle");
     const campaignSubtitle = document.getElementById("campaignSubtitle");
     const campaignObjective = document.getElementById("campaignObjective");
+    const campaignChapter = document.getElementById("campaignChapter");
     const generateQuestsButton = document.getElementById("generateQuestsButton");
     const questSuggestions = document.getElementById("gmQuestSuggestions");
     const questStatus = document.getElementById("gmQuestStatus");
@@ -51,6 +52,7 @@
             if (data.campaign_title) campaignTitle.textContent = data.campaign_title;
             if (data.campaign_story_premise) campaignSubtitle.textContent = data.campaign_story_premise;
             if (data.campaign_objective) campaignObjective.textContent = "MAIN OBJECTIVE: " + data.campaign_objective;
+            if (data.current_chapter && campaignChapter) campaignChapter.textContent = data.current_chapter;
         } catch (error) {
             pending.querySelector(".gm-message-content").textContent = error.message;
             input.value = message;
