@@ -253,6 +253,37 @@ class GameMasterCampaign(db.Model):
     updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
 
 
+class GameMasterCampaignQuest(db.Model):
+    """Links an ordinary productivity quest to the campaign that created it."""
+    __tablename__ = "game_master_campaign_quests"
+
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_campaigns.id"),
+        nullable=False,
+        index=True
+    )
+    quest_id = db.Column(
+        db.Integer,
+        db.ForeignKey("quests.id"),
+        nullable=False,
+        unique=True,
+        index=True
+    )
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("user.id"),
+        nullable=False,
+        index=True
+    )
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+
+
 class GameMasterMessage(db.Model):
     __tablename__ = "game_master_messages"
 
@@ -1927,11 +1958,19 @@ def game_master_accept_quest():
         status="Active"
     )
     db.session.add(new_quest)
+    db.session.flush()
+
+    # Record that this quest belongs to the current campaign.
+    db.session.add(GameMasterCampaignQuest(
+        campaign_id=campaign.id,
+        quest_id=new_quest.id,
+        user_id=current_user.id
+    ))
     db.session.commit()
     return jsonify({
         "success": True,
         "quest_id": new_quest.id,
-        "message": "Quest added to your dashboard."
+        "message": "Quest added to your dashboard and linked to this campaign."
     })
 
 
