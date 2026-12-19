@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 import json
 from flask_apscheduler import APScheduler
 from ai.context_builder import build_player_context
-from ai.game_master import generate_game_master_response, generate_campaign_setup, generate_campaign_quests
+from ai.game_master import generate_game_master_response, generate_campaign_setup, generate_campaign_quests, generate_campaign_chapter
 
 load_dotenv()
 sys.stdout.reconfigure(encoding="utf-8")
@@ -277,6 +277,30 @@ class GameMasterCampaignQuest(db.Model):
         nullable=False,
         index=True
     )
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+
+
+class GameMasterChapter(db.Model):
+    """Stores one generated story transition for each unlocked campaign chapter."""
+    __tablename__ = "game_master_chapters"
+    __table_args__ = (
+        db.UniqueConstraint("campaign_id", "chapter_number", name="uq_campaign_chapter"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_campaigns.id"),
+        nullable=False,
+        index=True
+    )
+    chapter_number = db.Column(db.Integer, nullable=False)
+    narrative = db.Column(db.Text, nullable=False)
+    story_summary = db.Column(db.Text, nullable=False)
     created_at = db.Column(
         db.DateTime,
         nullable=False,
@@ -1828,6 +1852,78 @@ def game_master_chat():
         not campaign.story_premise and not campaign.summary
     )
 
+    chapter_event = None
+    chapter_update = None
+    campaign_memory = campaign_objective
+
+    # If the backend has unlocked a chapter but its story transition has not
+    # yet been generated, create it on the next Game Master interaction.
+    if not needs_campaign_setup and campaign.current_chapter > 1:
+        chapter_event = GameMasterChapter.query.filter_by(
+            campaign_id=campaign.id,
+            chapter_number=campaign.current_chapter
+        ).first()
+
+        prior_chapters = (
+            GameMasterChapter.query
+            .filter(
+                GameMasterChapter.campaign_id == campaign.id,
+                GameMasterChapter.chapter_number < campaign.current_chapter
+            )
+            .order_by(GameMasterChapter.chapter_number.asc())
+            .all()
+        )
+        if prior_chapters:
+            campaign_memory += "\n\nPREVIOUS STORY DEVELOPMENTS:\n" + "\n".join(
+                f"Chapter {event.chapter_number}: {event.story_summary}"
+                for event in prior_chapters
+            )
+
+        if chapter_event is None:
+            completed_campaign_quests = (
+                db.session.query(Quest.task_title)
+                .join(
+                    GameMasterCampaignQuest,
+                    GameMasterCampaignQuest.quest_id == Quest.id
+                )
+                .join(
+                    QuestCompletion,
+                    QuestCompletion.quest_id == Quest.id
+                )
+                .filter(
+                    GameMasterCampaignQuest.campaign_id == campaign.id,
+                    GameMasterCampaignQuest.user_id == current_user.id,
+                    QuestCompletion.user_id == current_user.id
+                )
+                .distinct()
+                .all()
+            )
+            completed_titles = [row[0] for row in completed_campaign_quests]
+
+            try:
+                chapter_update = generate_campaign_chapter(
+                    campaign_title=campaign.title,
+                    story_premise=campaign.story_premise or "",
+                    campaign_objective=campaign_objective,
+                    chapter_number=campaign.current_chapter,
+                    completed_quest_titles=completed_titles,
+                    previous_story=campaign_memory
+                )
+                chapter_event = GameMasterChapter(
+                    campaign_id=campaign.id,
+                    chapter_number=campaign.current_chapter,
+                    narrative=chapter_update["narrative"],
+                    story_summary=chapter_update["story_summary"]
+                )
+                campaign_memory += (
+                    f"\n\nCURRENT CHAPTER {campaign.current_chapter}: "
+                    f"{chapter_update['story_summary']}"
+                )
+            except Exception:
+                # Story generation is retried on the next chat request. The
+                # already-unlocked chapter remains safely saved by Step 3.2.
+                app.logger.exception("Could not generate chapter transition")
+
     try:
         if needs_campaign_setup:
             original_goal = next(
@@ -1848,7 +1944,14 @@ def game_master_chat():
             assistant_message = generate_game_master_response(
                 player_context=player_context,
                 conversation_history=history,
-                campaign_summary=campaign.summary
+                campaign_summary=campaign_memory
+            )
+
+        if chapter_update:
+            assistant_message = (
+                f"📖 CHAPTER {campaign.current_chapter}: A NEW CHAPTER BEGINS\n\n"
+                f"{chapter_update['narrative']}\n\n"
+                f"{assistant_message}"
             )
     except Exception as error:
         app.logger.exception("Game Master request failed: %s", error)
@@ -1860,6 +1963,9 @@ def game_master_chat():
         if is_new_campaign:
             db.session.add(campaign)
             db.session.flush()
+
+        if chapter_event is not None and chapter_update is not None:
+            db.session.add(chapter_event)
 
         db.session.add(GameMasterMessage(
             user_id=current_user.id,
@@ -1886,6 +1992,8 @@ def game_master_chat():
         "campaign_title": campaign.title,
         "campaign_story_premise": campaign.story_premise or "",
         "campaign_objective": campaign.summary or campaign_objective,
+        "current_chapter": campaign.current_chapter,
+        "chapter_update_generated": chapter_update is not None,
         "user_message": user_message,
         "assistant_message": assistant_message
     })
