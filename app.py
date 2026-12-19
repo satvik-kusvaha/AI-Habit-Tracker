@@ -366,6 +366,49 @@ class GameMasterChapter(db.Model):
     )
 
 
+class GameMasterChapterObjective(db.Model):
+    """Tracks one required real-world or RPG objective within a campaign chapter."""
+    __tablename__ = "game_master_chapter_objectives"
+    __table_args__ = (
+        UniqueConstraint(
+            "campaign_id",
+            "chapter_number",
+            "objective_key",
+            name="uq_campaign_chapter_objective_key"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_campaigns.id"),
+        nullable=False,
+        index=True
+    )
+    chapter_number = db.Column(db.Integer, nullable=False, index=True)
+    objective_key = db.Column(db.String(100), nullable=False)
+    objective_type = db.Column(
+        db.String(20),
+        nullable=False
+    )  # "real_world" or "rpg"
+    title = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    required_count = db.Column(db.Integer, nullable=False, default=1)
+    completed_count = db.Column(db.Integer, nullable=False, default=0)
+    status = db.Column(db.String(20), nullable=False, default="active")
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC)
+    )
+
+
 class GameMasterMessage(db.Model):
     __tablename__ = "game_master_messages"
 
