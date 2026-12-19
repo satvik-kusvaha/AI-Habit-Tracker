@@ -253,6 +253,64 @@ class GameMasterCampaign(db.Model):
     updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
 
 
+class GameMasterWorldState(db.Model):
+    """Stores the persistent world state for one campaign."""
+    __tablename__ = "game_master_world_states"
+
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_campaigns.id"),
+        nullable=False,
+        unique=True,
+        index=True
+    )
+    current_location_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_locations.id"),
+        nullable=True
+    )
+    world_summary = db.Column(db.Text, nullable=True)
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC)
+    )
+
+
+class GameMasterLocation(db.Model):
+    """A persistent location belonging to a campaign."""
+    __tablename__ = "game_master_locations"
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "name", name="uq_campaign_location_name"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_campaigns.id"),
+        nullable=False,
+        index=True
+    )
+    chapter_number = db.Column(db.Integer, nullable=False, default=1)
+    name = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    location_type = db.Column(db.String(40), nullable=False, default="region")
+    status = db.Column(db.String(20), nullable=False, default="locked")
+    is_safe_hub = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+
+
 class GameMasterCampaignQuest(db.Model):
     """Links an ordinary productivity quest to the campaign that created it."""
     __tablename__ = "game_master_campaign_quests"
@@ -2004,6 +2062,102 @@ def game_master_chat():
         "assistant_message": assistant_message
     })
 
+
+
+@app.route("/game-master/world", methods=["GET"])
+@login_required
+def game_master_world():
+    """Return the campaign's persistent world, creating its starting location once."""
+    campaign_id = request.args.get("campaign_id", type=int)
+
+    campaign_query = GameMasterCampaign.query.filter_by(
+        user_id=current_user.id,
+        is_active=True
+    )
+    if campaign_id is not None:
+        campaign_query = campaign_query.filter_by(id=campaign_id)
+    else:
+        campaign_query = campaign_query.order_by(GameMasterCampaign.updated_at.desc())
+
+    campaign = campaign_query.first()
+    if campaign is None:
+        return jsonify({"error": "No active campaign was found."}), 404
+
+    world_state = GameMasterWorldState.query.filter_by(
+        campaign_id=campaign.id
+    ).first()
+
+    if world_state is None:
+        # Existing campaigns receive a safe default starting location.
+        # Later Phase 4 milestones will let the Game Master create and unlock
+        # additional locations based on chapter objectives and encounter results.
+        starting_location = GameMasterLocation(
+            campaign_id=campaign.id,
+            chapter_number=campaign.current_chapter,
+            name="The Crossroads",
+            description=(
+                "A quiet crossroads at the edge of the known lands. "
+                "Paths lead toward places that have yet to be discovered."
+            ),
+            location_type="starting_area",
+            status="unlocked",
+            is_safe_hub=True
+        )
+        db.session.add(starting_location)
+        db.session.flush()
+
+        world_state = GameMasterWorldState(
+            campaign_id=campaign.id,
+            current_location_id=starting_location.id,
+            world_summary="The adventure begins at The Crossroads."
+        )
+        db.session.add(world_state)
+        db.session.commit()
+
+    current_location = None
+    if world_state.current_location_id is not None:
+        current_location = GameMasterLocation.query.filter_by(
+            id=world_state.current_location_id,
+            campaign_id=campaign.id
+        ).first()
+
+    locations = (
+        GameMasterLocation.query
+        .filter_by(campaign_id=campaign.id)
+        .order_by(GameMasterLocation.chapter_number.asc(), GameMasterLocation.id.asc())
+        .all()
+    )
+
+    return jsonify({
+        "success": True,
+        "campaign_id": campaign.id,
+        "campaign_title": campaign.title,
+        "current_chapter": campaign.current_chapter,
+        "world_summary": world_state.world_summary or "",
+        "current_location": ({
+            "id": current_location.id,
+            "name": current_location.name,
+            "description": current_location.description,
+            "location_type": current_location.location_type,
+            "is_safe_hub": current_location.is_safe_hub
+        } if current_location else None),
+        "locations": [
+            {
+                "id": location.id,
+                "chapter_number": location.chapter_number,
+                "name": location.name,
+                "description": location.description,
+                "location_type": location.location_type,
+                "status": location.status,
+                "is_current": (
+                    current_location is not None
+                    and location.id == current_location.id
+                ),
+                "is_safe_hub": location.is_safe_hub
+            }
+            for location in locations
+        ]
+    })
 
 
 @app.route("/game-master/generate-quests", methods=["POST"])
