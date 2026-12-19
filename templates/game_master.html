@@ -37,7 +37,7 @@
             <p id="campaignSubtitle">{{ campaign.story_premise if campaign and campaign.story_premise else "Tell your Game Master what you want to accomplish, and begin your journey." }}</p>
             <p id="campaignObjective" class="gm-campaign-objective">{% if campaign and campaign.summary %}MAIN OBJECTIVE: {{ campaign.summary }}{% endif %}</p>
         </div>
-        <div class="gm-chapter">CHAPTER <span>{{ campaign.current_chapter if campaign else 1 }}</span></div>
+        <div class="gm-chapter">CHAPTER <span id="campaignChapter">{{ campaign.current_chapter if campaign else 1 }}</span></div>
     </section>
 
 
