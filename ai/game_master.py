@@ -307,3 +307,108 @@ Rules:
         validated[key] = value
 
     return validated
+
+
+def generate_campaign_chapter(
+    campaign_title,
+    story_premise,
+    campaign_objective,
+    chapter_number,
+    completed_quest_titles,
+    previous_story
+):
+    """Generate a narrative transition for a chapter already unlocked by the backend."""
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY is not configured.")
+
+    model = os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)
+    system_prompt = """You are writing the next chapter opening for a fantasy productivity RPG.
+
+The application backend has already unlocked this chapter. Your task is storytelling only.
+The player's real-world objective and wellbeing remain more important than the fiction.
+
+Return ONLY valid JSON with exactly these two string keys:
+{
+  "narrative": "A vivid but concise chapter-opening scene",
+  "story_summary": "A short continuity note for future chapters"
+}
+
+Rules:
+- Make the chapter feel like a meaningful continuation, not a generic reset.
+- Use the supplied completed real-world quests as inspiration for the player's fictional progress.
+- Do not invent real-world accomplishments beyond the supplied quest titles.
+- Do not create, complete, or modify real-world quests.
+- Do not award XP, gold, items, levels, or other game state.
+- You may introduce fictional locations, characters, mysteries, and obstacles.
+- Any new challenge that requires real-world work must remain a suggestion until the player discusses it or accepts a generated side quest.
+- Keep the narrative under 1,200 characters and the story summary under 500 characters.
+- Keep the tone adventurous, encouraging, and appropriate for a teen audience.
+- Do not make promises about real-world outcomes or deadlines.
+- Do not use graphic violence, sexual content, or frightening detail.
+- Do not include Markdown fences or text outside the JSON.
+"""
+    user_prompt = json.dumps({
+        "campaign_title": campaign_title,
+        "story_premise": story_premise,
+        "main_real_world_objective": campaign_objective,
+        "unlocked_chapter": chapter_number,
+        "completed_campaign_quests": completed_quest_titles,
+        "previous_story_and_campaign_memory": previous_story
+    }, ensure_ascii=False)
+
+    response = requests.post(
+        OPENROUTER_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-OpenRouter-Title": "Productivity RPG",
+        },
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.75,
+            "max_tokens": 900,
+            "response_format": {"type": "json_object"},
+        },
+        timeout=(10, 60),
+    )
+    response.raise_for_status()
+
+    payload = response.json()
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError("The AI provider returned an empty chapter response.")
+
+    raw_content = choices[0].get("message", {}).get("content")
+    if not isinstance(raw_content, str) or not raw_content.strip():
+        raise RuntimeError("The AI provider returned an invalid chapter response.")
+
+    cleaned = raw_content.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].strip()
+
+    try:
+        result = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start < 0 or end <= start:
+            raise RuntimeError("The AI provider did not return valid chapter JSON.")
+        result = json.loads(cleaned[start:end + 1])
+
+    narrative = result.get("narrative")
+    story_summary = result.get("story_summary")
+    if not isinstance(narrative, str) or not narrative.strip():
+        raise RuntimeError("The chapter response is missing its narrative.")
+    if not isinstance(story_summary, str) or not story_summary.strip():
+        raise RuntimeError("The chapter response is missing its story summary.")
+
+    return {
+        "narrative": narrative.strip()[:1200],
+        "story_summary": story_summary.strip()[:500]
+    }
