@@ -56,3 +56,26 @@
 .gm-quest-accepted .gm-accept-quest{background:#286b50}
 .gm-quest-status{font-size:11px;color:#9fb5dc;margin:12px 0 0;min-height:14px}
 @media(max-width:760px){.gm-quest-suggestions{grid-template-columns:1fr}.gm-quest-generator-heading{align-items:flex-start;flex-direction:column}.gm-quest-generator-heading button{width:100%}}
+
+
+/* Persistent campaign world explorer */
+.gm-world-panel{margin:0 0 20px;padding:22px 24px;border:1px solid #2a3853;border-radius:16px;background:#111a2d}
+.gm-world-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.gm-world-heading h2{font-size:19px;color:#f6f8ff;margin:7px 0}
+.gm-world-heading p{font-size:12px;color:#9eacc5;margin:0}
+.gm-world-chapter{font-size:10px;letter-spacing:1px;color:#9fb1d0;white-space:nowrap}
+.gm-current-location{margin-top:17px;padding:18px;border:1px solid #405982;border-radius:12px;background:linear-gradient(120deg,#1b3153,#18243a)}
+.gm-current-location h3{font-size:17px;color:#fff;margin:0 0 7px}
+.gm-current-location p{font-size:12px;line-height:1.6;color:#c3d0e6;margin:0}
+.gm-current-tag{display:inline-block;margin-bottom:9px;padding:4px 8px;border-radius:5px;background:#294b70;color:#cfe3ff;font-size:9px;font-weight:800;letter-spacing:1px}
+.gm-location-heading{margin:19px 0 10px;color:#8ea5d2;font-size:10px;font-weight:800;letter-spacing:1.6px}
+.gm-locations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.gm-location-card{min-width:0;padding:13px;border:1px solid #2c3d5d;border-radius:10px;background:#18243a}
+.gm-location-card h3{font-size:12px;color:#edf2ff;margin:0 0 6px}
+.gm-location-card p{font-size:11px;line-height:1.5;color:#9eacc5;margin:0}
+.gm-location-card.is-locked{opacity:.58;border-style:dashed}
+.gm-location-meta{display:block;margin-top:10px;color:#91a5c9;font-size:9px;font-weight:700;letter-spacing:.7px;text-transform:uppercase}
+.gm-world-empty,.gm-world-loading{margin:0;color:#91a1bd;font-size:12px;line-height:1.5}
+.gm-world-status{min-height:14px;margin:10px 0 0;color:#9fb5dc;font-size:11px}
+@media(max-width:760px){.gm-locations{grid-template-columns:1fr 1fr}.gm-world-heading{align-items:flex-start;flex-direction:column}}
+@media(max-width:480px){.gm-locations{grid-template-columns:1fr}}
