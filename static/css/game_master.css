@@ -101,3 +101,34 @@
 .gm-objective-empty{grid-column:1/-1;margin:0;padding:14px;border:1px dashed #344563;border-radius:10px;text-align:center}
 .gm-objectives-status{min-height:14px;margin:10px 0 0}
 @media(max-width:650px){.gm-objectives-list{grid-template-columns:1fr}.gm-objectives-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Location-based encounter explorer */
+.gm-encounters-panel{margin:0 0 20px;padding:22px 24px;border:1px solid #2a3853;border-radius:16px;background:#111a2d}
+.gm-encounters-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.gm-encounters-heading h2{font-size:19px;color:#f6f8ff;margin:7px 0}
+.gm-encounters-heading p{font-size:12px;color:#9eacc5;margin:0}
+.gm-encounters-heading button{border:0;border-radius:9px;background:#5277c8;color:#fff;font-weight:700;padding:11px 15px;cursor:pointer;white-space:nowrap}
+.gm-encounters-heading button:disabled{opacity:.55;cursor:wait}
+.gm-encounter-filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.gm-encounter-filter{border:1px solid #344563;border-radius:20px;padding:7px 12px;background:#18243a;color:#aebdd5;font-size:10px;font-weight:700;cursor:pointer}
+.gm-encounter-filter.is-active{background:#314b78;border-color:#6d91d8;color:#fff}
+.gm-encounters-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.gm-encounter-card{position:relative;min-width:0;padding:16px;border:1px solid #2c3d5d;border-radius:12px;background:#18243a}
+.gm-encounter-card.is-locked{opacity:.62;border-style:dashed}
+.gm-encounter-card-top{display:flex;align-items:center;gap:12px;padding-right:70px}
+.gm-encounter-sprite{width:52px;height:52px;flex:0 0 52px;display:grid;place-items:center;border-radius:12px;background:#263957;font-size:30px}
+.gm-encounter-identity{min-width:0}
+.gm-encounter-identity h3{font-size:14px;color:#f6f8ff;margin:0 0 5px;overflow-wrap:anywhere}
+.gm-encounter-identity span{font-size:9px;font-weight:800;letter-spacing:1px;color:#91addf}
+.gm-encounter-status-tag{position:absolute;top:15px;right:14px;font-size:8px;letter-spacing:.8px;font-weight:800;color:#aebdd5}
+.gm-encounter-status-tag.status-defeated{color:#7ed5a7}
+.gm-encounter-card>p{font-size:11px;line-height:1.55;color:#b5c3da;margin:13px 0 10px}
+.gm-encounter-disposition,.gm-encounter-stats{display:inline-block;padding:6px 8px;border-radius:6px;background:#111b2e;color:#9fb5dc;font-size:9px;font-weight:700;letter-spacing:.5px}
+.gm-encounter-card blockquote{margin:11px 0 0;padding:9px 11px;border-left:2px solid #6688c7;background:#111b2e;color:#c5d1e6;font-size:11px;line-height:1.5}
+.gm-encounter-empty{grid-column:1/-1;margin:0;padding:18px;border:1px dashed #344563;border-radius:10px;color:#91a1bd;font-size:12px;text-align:center}
+.gm-encounter-status{min-height:14px;margin:10px 0 0;color:#9fb5dc;font-size:11px}
+.gm-location-card.is-selectable{cursor:pointer;transition:border-color .15s ease,background .15s ease}
+.gm-location-card.is-selectable:hover,.gm-location-card.is-selectable:focus-visible{border-color:#7196e8;outline:none}
+.gm-location-card.is-selected{border-color:#7196e8;background:#203454;box-shadow:inset 0 0 0 1px #7196e8}
+@media(max-width:650px){.gm-encounters-grid{grid-template-columns:1fr}.gm-encounters-heading{align-items:flex-start;flex-direction:column}.gm-encounters-heading button{width:100%}}
