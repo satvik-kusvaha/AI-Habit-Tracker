@@ -2405,6 +2405,53 @@ def game_master_world():
     })
 
 
+@app.route("/game-master/encounters", methods=["GET"])
+@login_required
+def game_master_encounters():
+    """Return persisted encounters for a selected unlocked campaign location."""
+    campaign_id = request.args.get("campaign_id", type=int)
+    campaign_query = GameMasterCampaign.query.filter_by(user_id=current_user.id, is_active=True)
+    if campaign_id is not None:
+        campaign_query = campaign_query.filter_by(id=campaign_id)
+    else:
+        campaign_query = campaign_query.order_by(GameMasterCampaign.updated_at.desc())
+    campaign = campaign_query.first()
+    if campaign is None:
+        return jsonify({"error": "No active campaign was found."}), 404
+
+    location_id = request.args.get("location_id", type=int)
+    if location_id is not None:
+        location = GameMasterLocation.query.filter_by(id=location_id, campaign_id=campaign.id).first()
+    else:
+        world_state = GameMasterWorldState.query.filter_by(campaign_id=campaign.id).first()
+        location = GameMasterLocation.query.filter_by(
+            id=world_state.current_location_id, campaign_id=campaign.id
+        ).first() if world_state and world_state.current_location_id else None
+    if location is None:
+        return jsonify({"error": "Choose a valid location in this campaign."}), 404
+    if location.status == "locked":
+        return jsonify({"error": "This location is still locked."}), 403
+
+    encounters = GameMasterEncounter.query.filter_by(
+        campaign_id=campaign.id, chapter_number=campaign.current_chapter, location_id=location.id
+    ).order_by(GameMasterEncounter.encounter_type.asc(), GameMasterEncounter.id.asc()).all()
+    return jsonify({
+        "success": True,
+        "campaign_id": campaign.id,
+        "current_chapter": campaign.current_chapter,
+        "location": {"id": location.id, "name": location.name, "description": location.description},
+        "generated": bool(encounters),
+        "encounters": [{
+            "id": e.id, "name": e.name, "type": e.encounter_type,
+            "disposition": e.npc_disposition, "emoji": e.sprite_emoji,
+            "description": e.description, "dialogue": e.dialogue,
+            "is_combatant": e.is_combatant, "level": e.level,
+            "max_health": e.max_health, "attack_power": e.attack_power,
+            "defense": e.defense, "status": e.status
+        } for e in encounters]
+    })
+
+
 @app.route("/game-master/objectives", methods=["GET"])
 @login_required
 def game_master_objectives():
