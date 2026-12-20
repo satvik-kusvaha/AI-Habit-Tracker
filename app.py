@@ -448,6 +448,12 @@ def try_advance_campaign_chapter(campaign):
     if not objectives:
         return False
 
+    # A chapter must contain both progression tracks. This prevents a legacy
+    # campaign with only a real-world objective from advancing prematurely.
+    objective_types = {objective.objective_type for objective in objectives}
+    if not {"real_world", "rpg"}.issubset(objective_types):
+        return False
+
     all_complete = True
 
     for objective in objectives:
