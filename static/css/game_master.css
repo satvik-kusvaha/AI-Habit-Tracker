@@ -79,3 +79,25 @@
 .gm-world-status{min-height:14px;margin:10px 0 0;color:#9fb5dc;font-size:11px}
 @media(max-width:760px){.gm-locations{grid-template-columns:1fr 1fr}.gm-world-heading{align-items:flex-start;flex-direction:column}}
 @media(max-width:480px){.gm-locations{grid-template-columns:1fr}}
+
+
+/* Chapter objective tracker */
+.gm-objectives-panel{margin:0 0 20px;padding:22px 24px;border:1px solid #2a3853;border-radius:16px;background:#111a2d}
+.gm-objectives-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.gm-objectives-heading h2{font-size:19px;color:#f6f8ff;margin:7px 0}
+.gm-objectives-heading p{font-size:12px;color:#9eacc5;margin:0}
+.gm-objectives-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.gm-objective-card{min-width:0;padding:15px;border:1px solid #2c3d5d;border-radius:11px;background:#18243a}
+.gm-objective-card.is-complete{border-color:#4b9b78;background:#172d2b}
+.gm-objective-top{display:flex;justify-content:space-between;gap:10px}
+.gm-objective-type{font-size:9px;font-weight:800;letter-spacing:1px;color:#9dbbff}
+.gm-objective-progress{font-size:10px;color:#cbd7ed;font-weight:700}
+.gm-objective-card h3{font-size:14px;color:#f6f8ff;margin:9px 0 6px}
+.gm-objective-card p{font-size:11px;line-height:1.55;color:#aebdd5;margin:0 0 13px}
+.gm-objective-track{height:6px;overflow:hidden;border-radius:6px;background:#0e1728}
+.gm-objective-fill{height:100%;border-radius:6px;background:#7196e8;transition:width .2s ease}
+.gm-objective-card.is-complete .gm-objective-fill{background:#54bd8a}
+.gm-objective-empty,.gm-objectives-status{font-size:11px;color:#91a1bd}
+.gm-objective-empty{grid-column:1/-1;margin:0;padding:14px;border:1px dashed #344563;border-radius:10px;text-align:center}
+.gm-objectives-status{min-height:14px;margin:10px 0 0}
+@media(max-width:650px){.gm-objectives-list{grid-template-columns:1fr}.gm-objectives-heading{align-items:flex-start;flex-direction:column}}
