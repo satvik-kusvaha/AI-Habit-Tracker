@@ -60,6 +60,28 @@
         <p id="gmWorldStatus" class="gm-world-status" aria-live="polite"></p>
     </section>
 
+    <section class="gm-encounters-panel" aria-label="Campaign encounters">
+        <div class="gm-encounters-heading">
+            <div>
+                <div class="gm-campaign-label">PEOPLE AND CREATURES</div>
+                <h2>Encounter Explorer</h2>
+                <p id="gmEncounterLocation">Select a discovered location to inspect its encounters.</p>
+            </div>
+            <button id="gmGenerateEncounters" type="button">Generate Encounters</button>
+        </div>
+        <div class="gm-encounter-filters" aria-label="Encounter categories">
+            <button type="button" class="gm-encounter-filter is-active" data-filter="all">All</button>
+            <button type="button" class="gm-encounter-filter" data-filter="npc">NPCs</button>
+            <button type="button" class="gm-encounter-filter" data-filter="enemy">Enemies</button>
+            <button type="button" class="gm-encounter-filter" data-filter="miniboss">Mini-bosses</button>
+            <button type="button" class="gm-encounter-filter" data-filter="boss">Chapter bosses</button>
+        </div>
+        <div id="gmEncounters" class="gm-encounters-grid">
+            <p class="gm-encounter-empty">Encounters will appear here after a location is selected.</p>
+        </div>
+        <p id="gmEncounterStatus" class="gm-encounter-status" aria-live="polite"></p>
+    </section>
+
     <section class="gm-objectives-panel" aria-label="Chapter objectives">
         <div class="gm-objectives-heading">
             <div>
@@ -139,6 +161,8 @@
         acceptQuestUrl: {{ url_for('game_master_accept_quest') | tojson }},
         worldUrl: {{ url_for('game_master_world') | tojson }},
         objectivesUrl: {{ url_for('game_master_objectives') | tojson }},
+        encountersUrl: {{ url_for('game_master_encounters') | tojson }},
+        generateEncountersUrl: {{ url_for('game_master_generate_encounters') | tojson }},
         campaignId: {{ campaign.id if campaign else 'null' }}
     };
 </script>
