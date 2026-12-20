@@ -409,6 +409,20 @@ class GameMasterChapterObjective(db.Model):
     )
 
 
+class GameMasterObjectiveQuest(db.Model):
+    """Links a real-world quest to the chapter objective it is intended to satisfy."""
+    __tablename__ = "game_master_objective_quests"
+    __table_args__ = (
+        UniqueConstraint("objective_id", "quest_id", name="uq_objective_quest_link"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    objective_id = db.Column(db.Integer, db.ForeignKey("game_master_chapter_objectives.id"), nullable=False, index=True)
+    quest_id = db.Column(db.Integer, db.ForeignKey("quests.id"), nullable=False, unique=True, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+
 class GameMasterMessage(db.Model):
     __tablename__ = "game_master_messages"
 
@@ -2244,11 +2258,11 @@ def game_master_objectives():
         db.session.commit()
 
     completed_quests = (
-        db.session.query(func.count(func.distinct(GameMasterCampaignQuest.quest_id)))
-        .join(QuestCompletion, QuestCompletion.quest_id == GameMasterCampaignQuest.quest_id)
+        db.session.query(func.count(func.distinct(GameMasterObjectiveQuest.quest_id)))
+        .join(QuestCompletion, QuestCompletion.quest_id == GameMasterObjectiveQuest.quest_id)
         .filter(
-            GameMasterCampaignQuest.campaign_id == campaign.id,
-            GameMasterCampaignQuest.user_id == current_user.id,
+            GameMasterObjectiveQuest.objective_id.in_([o.id for o in objectives]),
+            GameMasterObjectiveQuest.user_id == current_user.id,
             QuestCompletion.user_id == current_user.id
         ).scalar()
     ) or 0
@@ -2408,6 +2422,32 @@ def game_master_accept_quest():
     # Record that this quest belongs to the current campaign.
     db.session.add(GameMasterCampaignQuest(
         campaign_id=campaign.id,
+        quest_id=new_quest.id,
+        user_id=current_user.id
+    ))
+
+    objective = GameMasterChapterObjective.query.filter_by(
+        campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter,
+        objective_key="complete_campaign_quests",
+        objective_type="real_world"
+    ).first()
+    if objective is None:
+        objective = GameMasterChapterObjective(
+            campaign_id=campaign.id,
+            chapter_number=campaign.current_chapter,
+            objective_key="complete_campaign_quests",
+            objective_type="real_world",
+            title="Complete campaign side quests",
+            description="Complete the real-world quests assigned by the Game Master.",
+            required_count=3,
+            completed_count=0
+        )
+        db.session.add(objective)
+        db.session.flush()
+
+    db.session.add(GameMasterObjectiveQuest(
+        objective_id=objective.id,
         quest_id=new_quest.id,
         user_id=current_user.id
     ))
