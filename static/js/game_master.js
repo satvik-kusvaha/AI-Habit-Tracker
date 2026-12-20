@@ -92,6 +92,62 @@
         }
     }
 
+    function renderObjectives(data) {
+        const chapterLabel = document.getElementById("gmObjectivesChapter");
+        const container = document.getElementById("gmObjectives");
+        if (chapterLabel) chapterLabel.textContent = "CHAPTER " + data.current_chapter;
+        container.replaceChildren();
+
+        (data.objectives || []).forEach(objective => {
+            const card = document.createElement("article");
+            card.className = "gm-objective-card" + (objective.status === "completed" ? " is-complete" : "");
+            const top = document.createElement("div");
+            top.className = "gm-objective-top";
+            const type = document.createElement("span");
+            type.className = "gm-objective-type";
+            type.textContent = objective.type === "real_world" ? "REAL-WORLD" : "RPG";
+            const progress = document.createElement("span");
+            progress.className = "gm-objective-progress";
+            progress.textContent = objective.completed_count + " / " + objective.required_count;
+            top.append(type, progress);
+            const title = document.createElement("h3");
+            title.textContent = objective.title;
+            const description = document.createElement("p");
+            description.textContent = objective.description;
+            const track = document.createElement("div");
+            track.className = "gm-objective-track";
+            const fill = document.createElement("div");
+            fill.className = "gm-objective-fill";
+            fill.style.width = Math.min(100, objective.completed_count / Math.max(1, objective.required_count) * 100) + "%";
+            track.appendChild(fill);
+            card.append(top, title, description, track);
+            container.appendChild(card);
+        });
+
+        if (!data.objectives || data.objectives.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "gm-objective-empty";
+            empty.textContent = "No objectives have been created for this chapter yet.";
+            container.appendChild(empty);
+        }
+    }
+
+    async function loadObjectives() {
+        if (!campaignId) return;
+        const status = document.getElementById("gmObjectivesStatus");
+        try {
+            const url = new URL(window.GAME_MASTER_CONFIG.objectivesUrl, window.location.origin);
+            url.searchParams.set("campaign_id", campaignId);
+            const response = await fetch(url);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Could not load chapter objectives.");
+            renderObjectives(data);
+            status.textContent = "";
+        } catch (error) {
+            status.textContent = error.message;
+        }
+    }
+
     async function sendMessage() {
         const message = input.value.trim();
         if (!message || send.disabled) return;
@@ -119,6 +175,7 @@
             if (data.campaign_objective) campaignObjective.textContent = "MAIN OBJECTIVE: " + data.campaign_objective;
             if (data.current_chapter && campaignChapter) campaignChapter.textContent = data.current_chapter;
             await loadWorld();
+            await loadObjectives();
         } catch (error) {
             pending.querySelector(".gm-message-content").textContent = error.message;
             input.value = message;
@@ -212,4 +269,5 @@
 
     messages.scrollTop = messages.scrollHeight;
     loadWorld();
+    loadObjectives();
 })();
