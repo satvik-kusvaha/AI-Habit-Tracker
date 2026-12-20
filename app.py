@@ -311,6 +311,134 @@ class GameMasterLocation(db.Model):
     )
 
 
+class GameMasterEncounter(db.Model):
+    """
+    A persistent, campaign-specific character or combat encounter.
+
+    EnemyModel remains the reusable enemy archetype/template. This model is
+    the actual instance placed in a campaign chapter and location.
+    """
+    __tablename__ = "game_master_encounters"
+    __table_args__ = (
+        UniqueConstraint(
+            "campaign_id",
+            "chapter_number",
+            "encounter_key",
+            name="uq_campaign_chapter_encounter_key"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_campaigns.id"),
+        nullable=False,
+        index=True
+    )
+    location_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_locations.id"),
+        nullable=True,
+        index=True
+    )
+    chapter_number = db.Column(db.Integer, nullable=False, index=True)
+    encounter_key = db.Column(db.String(100), nullable=False)
+    name = db.Column(db.String(150), nullable=False)
+    encounter_type = db.Column(
+        db.String(20),
+        nullable=False,
+        index=True
+    )  # npc, enemy, miniboss, boss
+    npc_disposition = db.Column(
+        db.String(20),
+        nullable=True
+    )  # friendly, hostile, neutral; used for NPCs
+    sprite_emoji = db.Column(db.String(32), nullable=False, default="❔")
+    description = db.Column(db.Text, nullable=False, default="")
+    dialogue = db.Column(db.Text, nullable=True)
+    interaction_data = db.Column(db.Text, nullable=True)
+
+    # Optional reusable enemy archetype. Campaign encounter stats below are
+    # snapshots so later template edits do not unexpectedly alter this fight.
+    enemy_template_id = db.Column(
+        db.Integer,
+        db.ForeignKey("enemy_types.id"),
+        nullable=True
+    )
+    level = db.Column(db.Integer, nullable=False, default=1)
+    max_health = db.Column(db.Integer, nullable=False, default=100)
+    attack_power = db.Column(db.Integer, nullable=False, default=5)
+    defense = db.Column(db.Integer, nullable=False, default=5)
+
+    status = db.Column(
+        db.String(20),
+        nullable=False,
+        default="available",
+        index=True
+    )  # locked, available, defeated
+    is_combatant = db.Column(db.Boolean, nullable=False, default=True)
+    is_repeatable = db.Column(db.Boolean, nullable=False, default=False)
+    respawn_after_seconds = db.Column(db.Integer, nullable=True)
+    defeated_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC)
+    )
+
+    campaign = db.relationship("GameMasterCampaign")
+    location = db.relationship("GameMasterLocation")
+    enemy_template = db.relationship("EnemyModel")
+
+
+class GameMasterEncounterDrop(db.Model):
+    """Configured possible rewards for a persistent campaign encounter."""
+    __tablename__ = "game_master_encounter_drops"
+
+    id = db.Column(db.Integer, primary_key=True)
+    encounter_id = db.Column(
+        db.Integer,
+        db.ForeignKey("game_master_encounters.id"),
+        nullable=False,
+        index=True
+    )
+    drop_type = db.Column(
+        db.String(20),
+        nullable=False
+    )  # gold, weapon, armor
+    weapon_id = db.Column(
+        db.Integer,
+        db.ForeignKey("weapon.id"),
+        nullable=True
+    )
+    armor_id = db.Column(
+        db.Integer,
+        db.ForeignKey("armor.id"),
+        nullable=True
+    )
+    drop_chance = db.Column(db.Float, nullable=False, default=1.0)
+    min_quantity = db.Column(db.Integer, nullable=False, default=1)
+    max_quantity = db.Column(db.Integer, nullable=False, default=1)
+    created_at = db.Column(
+        db.DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+
+    encounter = db.relationship(
+        "GameMasterEncounter",
+        backref=db.backref("drop_table", lazy=True, cascade="all, delete-orphan")
+    )
+    weapon = db.relationship("WeaponModel")
+    armor = db.relationship("ArmorModel")
+
+
 class GameMasterCampaignQuest(db.Model):
     """Links an ordinary productivity quest to the campaign that created it."""
     __tablename__ = "game_master_campaign_quests"
