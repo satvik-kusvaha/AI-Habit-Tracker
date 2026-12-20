@@ -439,6 +439,35 @@ class GameMasterEncounterDrop(db.Model):
     armor = db.relationship("ArmorModel")
 
 
+class RPGBattle(db.Model):
+    """Database-backed battle state shared by the core RPG and campaign encounters."""
+    __tablename__ = "rpg_battles"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    campaign_id = db.Column(db.Integer, db.ForeignKey("game_master_campaigns.id"), nullable=True, index=True)
+    encounter_id = db.Column(db.Integer, db.ForeignKey("game_master_encounters.id"), nullable=True, index=True)
+    enemy_template_id = db.Column(db.Integer, db.ForeignKey("enemy_types.id"), nullable=True)
+
+    enemy_name = db.Column(db.String(150), nullable=False)
+    enemy_sprite = db.Column(db.String(32), nullable=False, default="👹")
+    enemy_level = db.Column(db.Integer, nullable=False, default=1)
+    enemy_max_health = db.Column(db.Integer, nullable=False)
+    enemy_attack_power = db.Column(db.Integer, nullable=False)
+    enemy_defense = db.Column(db.Integer, nullable=False)
+    enemy_gold_reward = db.Column(db.Integer, nullable=False, default=0)
+
+    player_hp = db.Column(db.Integer, nullable=False)
+    enemy_hp = db.Column(db.Integer, nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="active", index=True)
+    next_attacker = db.Column(db.String(20), nullable=False, default="player")
+    result_viewed = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    finished_at = db.Column(db.DateTime, nullable=True)
+
+    encounter = db.relationship("GameMasterEncounter")
+
+
 class GameMasterCampaignQuest(db.Model):
     """Links an ordinary productivity quest to the campaign that created it."""
     __tablename__ = "game_master_campaign_quests"
@@ -1112,228 +1141,243 @@ def build_battle_hero(player):
 @app.route("/rpg/battle", methods=["POST"])
 @login_required
 def rpg_battle():
-    player = RPG_Player.query.filter_by(
-        player_id=current_user.id
-    ).first()
-
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
     if player is None:
         return "RPG player not found", 404
 
-    # Load the hero with current equipment.
-    hero = build_battle_hero(player)
+    active_battle = RPGBattle.query.filter_by(
+        user_id=current_user.id, status="active"
+    ).order_by(RPGBattle.id.desc()).first()
+    if active_battle:
+        return redirect(url_for("rpg_battle_page"))
 
-    # Calculate the equipped stats using your existing methods.
+    hero = build_battle_hero(player)
     player.defense = hero.calculate_defense()
     player.attack_power = hero.calculate_attack_power()
-
-    # Keep these calculated stats on the hero too.
     hero.defense = player.defense
     hero.attack_power = player.attack_power
 
-    db.session.commit()
+    encounter_id = request.form.get("encounter_id") or request.args.get("encounter_id")
+    campaign_id = None
+    encounter = None
 
-    enemy_dict = {
-        1: ["Slime", "Rat"],
-        2: ["Goblin", "Wolf"],
-        3: ["Zombie", "Skeleton"],
-        4: ["Orc", "Bandit"],
-        6: ["Ogre", "Dark Knight"],
-        7: ["Troll", "Demon"],
-        8: ["Dragon"]
-    }
+    if encounter_id:
+        try:
+            encounter_id = int(encounter_id)
+        except (TypeError, ValueError):
+            return "Invalid campaign encounter.", 400
 
-    # Choose one enemy.
-    player_level = current_user.rpg_player.level
+        encounter = GameMasterEncounter.query.join(
+            GameMasterCampaign,
+            GameMasterEncounter.campaign_id == GameMasterCampaign.id
+        ).filter(
+            GameMasterEncounter.id == encounter_id,
+            GameMasterCampaign.user_id == current_user.id,
+            GameMasterCampaign.is_active.is_(True)
+        ).first()
 
-# Select the highest enemy tier that does not exceed the player's level.
-    if player_level > 8:
-        enemy_names = ["Dragon"]
+        if encounter is None:
+            return "Campaign encounter not found.", 404
+        if encounter.status != "available":
+            return "This encounter is not currently available.", 409
+        if not encounter.is_combatant:
+            return "This NPC is not a combat encounter.", 400
+
+        campaign_id = encounter.campaign_id
+        template = db.session.get(EnemyModel, encounter.enemy_template_id) if encounter.enemy_template_id else None
+        enemy_name = encounter.name
+        enemy_sprite = encounter.sprite_emoji or "👹"
+        enemy_level = encounter.level
+        enemy_max_health = encounter.max_health
+        enemy_attack_power = encounter.attack_power
+        enemy_defense = encounter.defense
+        enemy_gold_reward = template.gold_reward if template else 0
     else:
-        available_levels = [level for level in enemy_dict if level <= player_level]
-        enemy_tier = max(available_levels)
-        enemy_names = enemy_dict[enemy_tier]
+        enemy_dict = {
+            1: ["Slime", "Rat"], 2: ["Goblin", "Wolf"],
+            3: ["Zombie", "Skeleton"], 4: ["Orc", "Bandit"],
+            6: ["Ogre", "Dark Knight"], 7: ["Troll", "Demon"], 8: ["Dragon"]
+        }
+        player_level = player.level
+        if player_level > 8:
+            enemy_names = ["Dragon"]
+        else:
+            available_levels = [level for level in enemy_dict if level <= player_level]
+            enemy_names = enemy_dict[max(available_levels)]
+        enemy_data = EnemyModel.query.filter_by(name=random.choice(enemy_names)).first()
+        if enemy_data is None:
+            return "No enemies found", 404
+        enemy_name = enemy_data.name
+        enemy_sprite = "👹"
+        enemy_level = enemy_data.level
+        enemy_max_health = enemy_data.max_health
+        enemy_attack_power = enemy_data.attack_power
+        enemy_defense = enemy_data.defense
+        enemy_gold_reward = enemy_data.gold_reward
+        template = enemy_data
 
-    # Randomly select an enemy from the chosen tier.
-    enemy_name = random.choice(enemy_names)
+    battle_record = RPGBattle(
+        user_id=current_user.id,
+        campaign_id=campaign_id,
+        encounter_id=encounter.id if encounter else None,
+        enemy_template_id=template.id if template else None,
+        enemy_name=enemy_name,
+        enemy_sprite=enemy_sprite,
+        enemy_level=enemy_level,
+        enemy_max_health=enemy_max_health,
+        enemy_attack_power=enemy_attack_power,
+        enemy_defense=enemy_defense,
+        enemy_gold_reward=enemy_gold_reward,
+        player_hp=hero.health,
+        enemy_hp=enemy_max_health,
+        status="active",
+        next_attacker="player"
+    )
+    db.session.add(battle_record)
+    db.session.commit()
+    return redirect(url_for("rpg_battle_page"))
 
-    # Retrieve the selected enemy from the database.
-    enemy_data = EnemyModel.query.filter_by(name=enemy_name).first()
 
-    if enemy_data is None:
-        return "No enemies found", 404
+@app.route("/rpg/battle", methods=["GET"])
+@login_required
+def rpg_battle_page():
+    battle_record = RPGBattle.query.filter_by(
+        user_id=current_user.id, status="active"
+    ).order_by(RPGBattle.id.desc()).first()
+    if battle_record is None:
+        return redirect(url_for("rpg"))
 
-    enemy = Enemy.from_database(enemy_data)
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
+    if player is None:
+        return "RPG player not found", 404
 
-    # Initialize the battle state.
-    session["active_battle"] = {
-        "enemy_id": enemy_data.id,
-        "player_hp": hero.health,
-        "enemy_hp": enemy.health,
-        "status": "active",
-        "next_attacker": "player"
-    }
-
+    hero = build_battle_hero(player)
+    enemy = Enemy(
+        name=battle_record.enemy_name,
+        health=battle_record.enemy_hp,
+        max_health=battle_record.enemy_max_health,
+        attack_power=battle_record.enemy_attack_power,
+        defense=battle_record.enemy_defense,
+        level=battle_record.enemy_level,
+        gold_reward=battle_record.enemy_gold_reward
+    )
     return render_template(
         "battle.html",
         player=player,
-        enemy=enemy
+        enemy=enemy,
+        enemy_sprite=battle_record.enemy_sprite,
+        battle_record=battle_record
     )
+
 
 @app.route("/rpg/battle/turn", methods=["POST"])
 @login_required
 def rpg_battle_turn():
+    state = RPGBattle.query.filter_by(
+        user_id=current_user.id, status="active"
+    ).order_by(RPGBattle.id.desc()).first()
+    if state is None:
+        return jsonify({"error": "No active battle found."}), 400
 
-    state = session.get("active_battle")
-
-    if not state or state.get("status") != "active":
-        return jsonify({
-            "error": "No active battle found."
-        }), 400
-
-    player = RPG_Player.query.filter_by(
-        player_id=current_user.id
-    ).first()
-
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
     if player is None:
-        return jsonify({
-            "error": "RPG player not found."
-        }), 404
+        return jsonify({"error": "RPG player not found."}), 404
 
-    enemy_data = db.session.get(
-        EnemyModel,
-        state["enemy_id"]
-    )
-
-    if enemy_data is None:
-        return jsonify({
-            "error": "Enemy not found."
-        }), 404
-
-    # Rebuild the characters for this request.
     hero = build_battle_hero(player)
-    enemy = Enemy.from_database(enemy_data)
-
-    # Restore the health saved from the previous turn.
-    hero.health = state["player_hp"]
-    enemy.health = state["enemy_hp"]
-
-    attacker = state["next_attacker"]
-
-    # Process exactly ONE attack.
-    
+    enemy = Enemy(
+        name=state.enemy_name,
+        health=state.enemy_hp,
+        max_health=state.enemy_max_health,
+        attack_power=state.enemy_attack_power,
+        defense=state.enemy_defense,
+        level=state.enemy_level,
+        gold_reward=state.enemy_gold_reward
+    )
+    hero.health = state.player_hp
+    attacker = state.next_attacker
 
     if attacker == "player":
         damage = battle_turn(hero, enemy, "player")
-        state["enemy_hp"] = enemy.health
-
         next_attacker = "enemy"
-        message = (
-            f"You attacked {enemy.name} "
-            f"for {damage} damage!"
-        )
-
+        message = f"You attacked {enemy.name} for {damage} damage!"
     else:
         damage = battle_turn(hero, enemy, "enemy")
-        state["player_hp"] = hero.health
-
         next_attacker = "player"
-        message = (
-            f"{enemy.name} attacked you "
-            f"for {damage} damage!"
-        )
+        message = f"{enemy.name} attacked you for {damage} damage!"
 
-    # Check whether the battle has ended.
-    if enemy.health <= 0:
-        state["status"] = "victory"
+    state.player_hp = max(0, hero.health)
+    state.enemy_hp = max(0, enemy.health)
 
-    elif hero.health <= 0:
-        state["status"] = "defeat"
+    if state.enemy_hp <= 0:
+        state.status = "victory"
+    elif state.player_hp <= 0:
+        state.status = "defeat"
+    else:
+        state.next_attacker = next_attacker
 
-
-    if state["status"] != "active":
-
-        player.health = state["player_hp"]
+    if state.status != "active":
+        state.finished_at = datetime.now(UTC)
+        player.health = state.player_hp
         player.gold = hero.gold
         player.attack_power = hero.attack_power
         player.defense = hero.defense
         player.level = hero.level
-
         current_user.user_xp = hero.xp
 
-        if state["status"] == "victory":
-            player.gold += enemy.gold_reward
+        if state.status == "victory":
+            player.gold += state.enemy_gold_reward
+            if state.encounter_id:
+                encounter = db.session.get(GameMasterEncounter, state.encounter_id)
+                if encounter and encounter.status == "available":
+                    encounter.status = "defeated"
+                    encounter.defeated_at = datetime.now(UTC)
             result = "Victory!"
-
         else:
-            player.gold -= enemy.gold_reward
+            player.gold -= state.enemy_gold_reward
             result = "Defeat!"
 
-        # Remember the final enemy and result for the results page.
-        session["last_battle_result"] = {
-            "enemy_id": enemy_data.id,
-            "enemy_hp": enemy.health,
-            "result": result
-        }
-        user = db.session.get(User, current_user.id)
-        user.gold = player.gold
+        current_user.gold = player.gold
 
-        db.session.commit()
-
-    else:
-        state["next_attacker"] = next_attacker
-
-    # Save the updated battle state.
-    if state["status"] == "active":
-        session["active_battle"] = state
-    else:
-        session.pop("active_battle", None)
-
-
-
+    db.session.commit()
     return jsonify({
         "attacker": attacker,
         "damage": damage,
         "message": message,
-        "player_hp": state["player_hp"],
+        "player_hp": state.player_hp,
         "player_max_hp": hero.max_health,
-        "enemy_hp": state["enemy_hp"],
-        "enemy_max_hp": enemy.max_health,
-        "status": state["status"]
+        "enemy_hp": state.enemy_hp,
+        "enemy_max_hp": state.enemy_max_health,
+        "status": state.status
     })
+
 
 @app.route("/rpg/battle_result", methods=["GET"])
 @login_required
 def rpg_battle_result():
-
-    final_state = session.get("last_battle_result")
-
-    if not final_state:
+    final_state = RPGBattle.query.filter(
+        RPGBattle.user_id == current_user.id,
+        RPGBattle.status.in_(["victory", "defeat"]),
+        RPGBattle.result_viewed.is_(False)
+    ).order_by(RPGBattle.id.desc()).first()
+    if final_state is None:
         return redirect(url_for("rpg"))
 
-    player = RPG_Player.query.filter_by(
-        player_id=current_user.id
-    ).first()
-
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
     if player is None:
         return "RPG player not found", 404
 
-    enemy_data = db.session.get(
-        EnemyModel,
-        final_state["enemy_id"]
+    enemy = Enemy(
+        name=final_state.enemy_name,
+        health=final_state.enemy_hp,
+        max_health=final_state.enemy_max_health,
+        attack_power=final_state.enemy_attack_power,
+        defense=final_state.enemy_defense,
+        level=final_state.enemy_level,
+        gold_reward=final_state.enemy_gold_reward
     )
-
-    if enemy_data is None:
-        return "Enemy not found", 404
-
-    enemy = Enemy.from_database(enemy_data)
-
-    # Show the enemy's final health, usually zero on victory.
-    enemy.health = final_state["enemy_hp"]
-
-    result = final_state["result"]
-
-    # Prevent this result from being reused on refresh.
-    session.pop("last_battle_result", None)
+    result = "Victory!" if final_state.status == "victory" else "Defeat!"
+    final_state.result_viewed = True
+    db.session.commit()
 
     return render_template(
         "battle_result.html",
