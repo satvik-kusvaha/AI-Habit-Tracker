@@ -337,8 +337,7 @@ Return ONLY valid JSON in this exact shape:
 ]}
 
 Rules:
-- Return 4 to 6 distinct encounters, including at least one friendly NPC and at least one regular enemy.
-- Include a mini-boss or chapter boss only when it makes sense for this chapter; otherwise use more regular encounters.
+- Return 4 to 6 distinct encounters: at least one friendly NPC, one regular enemy, one mini-boss, and one chapter boss.
 - NPCs may be friendly, neutral, or hostile. Friendly and neutral NPCs must have is_combatant=false. A hostile NPC may be combatant=true.
 - enemy, miniboss, and boss encounters must have is_combatant=true and npc_disposition=null.
 - Use sensible, balanced, positive integer combat stats. Regular enemies should be weaker than minibosses, and minibosses weaker than chapter bosses.
@@ -346,7 +345,7 @@ Rules:
 - Give each encounter a unique stable encounter_key using lowercase letters, numbers, and underscores.
 - Keep descriptions and dialogue concise. Do not include graphic violence, sexual content, or frightening detail.
 - Do not include real-world tasks, rewards, gold, equipment, or claims that game state has changed.
-- The chapter boss, if included, should be marked as encounter_type="boss".
+- Mark the mini-boss as encounter_type="miniboss" and the chapter boss as encounter_type="boss".
 - Do not include Markdown fences or text outside the JSON.
 """
     user_prompt = json.dumps({
