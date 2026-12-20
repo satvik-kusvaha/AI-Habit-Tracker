@@ -2257,7 +2257,7 @@ def game_master_objectives():
     for objective in objectives:
         count = objective.completed_count
         if objective.objective_type == "real_world" and objective.objective_key == "complete_campaign_quests":
-            count = min(completed_quests, objective.required_count)
+            count = completed_quests % objective.required_count
         payload.append({
             "id": objective.id,
             "key": objective.objective_key,
