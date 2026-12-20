@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 import json
 from flask_apscheduler import APScheduler
 from ai.context_builder import build_player_context
-from ai.game_master import generate_game_master_response, generate_campaign_setup, generate_campaign_quests, generate_campaign_chapter
+from ai.game_master import generate_game_master_response, generate_campaign_setup, generate_campaign_quests, generate_campaign_chapter, generate_campaign_encounters
 
 load_dotenv()
 sys.stdout.reconfigure(encoding="utf-8")
@@ -2477,6 +2477,116 @@ def game_master_objectives():
         "current_chapter": chapter,
         "objectives": payload
     })
+
+
+@app.route("/game-master/generate-encounters", methods=["POST"])
+@login_required
+def game_master_generate_encounters():
+    """Generate and persist the current chapter's encounters for a campaign location."""
+    data = request.get_json(silent=True) or {}
+    try:
+        campaign_id = int(data.get("campaign_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid campaign is required."}), 400
+
+    campaign = GameMasterCampaign.query.filter_by(
+        id=campaign_id, user_id=current_user.id, is_active=True
+    ).first()
+    if campaign is None:
+        return jsonify({"error": "Campaign not found."}), 404
+
+    location_id = data.get("location_id")
+    if location_id is not None:
+        try:
+            location_id = int(location_id)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid campaign location."}), 400
+        location = GameMasterLocation.query.filter_by(
+            id=location_id, campaign_id=campaign.id
+        ).first()
+    else:
+        world_state = GameMasterWorldState.query.filter_by(
+            campaign_id=campaign.id
+        ).first()
+        location = GameMasterLocation.query.filter_by(
+            id=world_state.current_location_id, campaign_id=campaign.id
+        ).first() if world_state and world_state.current_location_id else None
+
+    if location is None:
+        return jsonify({"error": "Choose a valid location in this campaign first."}), 404
+
+    existing = GameMasterEncounter.query.filter_by(
+        campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter,
+        location_id=location.id
+    ).order_by(GameMasterEncounter.id.asc()).all()
+    if existing:
+        return jsonify({
+            "success": True,
+            "already_generated": True,
+            "message": "Encounters already exist for this chapter and location.",
+            "encounters": [{
+                "id": e.id, "name": e.name, "type": e.encounter_type,
+                "disposition": e.npc_disposition, "emoji": e.sprite_emoji,
+                "description": e.description, "dialogue": e.dialogue,
+                "is_combatant": e.is_combatant, "status": e.status
+            } for e in existing]
+        })
+
+    try:
+        generated = generate_campaign_encounters(
+            campaign_title=campaign.title,
+            story_premise=campaign.story_premise or "",
+            campaign_objective=campaign.summary or "",
+            chapter_number=campaign.current_chapter,
+            location={
+                "name": location.name,
+                "description": location.description,
+                "location_type": location.location_type
+            }
+        )
+        encounters = []
+        for item in generated:
+            # Keep bosses gated until later encounter progression rules unlock them.
+            initial_status = "locked" if item["encounter_type"] in {"miniboss", "boss"} else "available"
+            encounter = GameMasterEncounter(
+                campaign_id=campaign.id,
+                location_id=location.id,
+                chapter_number=campaign.current_chapter,
+                encounter_key=item["encounter_key"],
+                name=item["name"],
+                encounter_type=item["encounter_type"],
+                npc_disposition=item["npc_disposition"],
+                sprite_emoji=item["sprite_emoji"],
+                description=item["description"],
+                dialogue=item["dialogue"],
+                is_combatant=item["is_combatant"],
+                level=item["level"],
+                max_health=item["max_health"],
+                attack_power=item["attack_power"],
+                defense=item["defense"],
+                status=initial_status
+            )
+            encounters.append(encounter)
+
+        db.session.add_all(encounters)
+        db.session.commit()
+    except Exception as error:
+        db.session.rollback()
+        app.logger.exception("Could not generate campaign encounters.")
+        return jsonify({"error": str(error) if isinstance(error, RuntimeError) else "Encounter generation failed. Please try again."}), 502
+
+    return jsonify({
+        "success": True,
+        "already_generated": False,
+        "message": f"Created {len(encounters)} encounters for {location.name}.",
+        "encounters": [{
+            "id": e.id, "name": e.name, "type": e.encounter_type,
+            "disposition": e.npc_disposition, "emoji": e.sprite_emoji,
+            "description": e.description, "dialogue": e.dialogue,
+            "is_combatant": e.is_combatant, "status": e.status
+        } for e in encounters]
+    }), 201
 
 
 @app.route("/game-master/generate-quests", methods=["POST"])
