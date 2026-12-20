@@ -218,6 +218,7 @@
                     accept.textContent = "Added to Dashboard ✓";
                     card.classList.add("gm-quest-accepted");
                     questStatus.textContent = data.message;
+                    await loadObjectives();
                 } catch (error) {
                     accept.disabled = false;
                     accept.textContent = "Try Again";
