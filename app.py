@@ -2203,6 +2203,80 @@ def game_master_world():
     })
 
 
+@app.route("/game-master/objectives", methods=["GET"])
+@login_required
+def game_master_objectives():
+    """Return the active chapter's objective tracker, creating its initial objectives once."""
+    campaign_id = request.args.get("campaign_id", type=int)
+    query = GameMasterCampaign.query.filter_by(user_id=current_user.id, is_active=True)
+    if campaign_id is not None:
+        query = query.filter_by(id=campaign_id)
+    else:
+        query = query.order_by(GameMasterCampaign.updated_at.desc())
+
+    campaign = query.first()
+    if campaign is None:
+        return jsonify({"error": "No active campaign was found."}), 404
+
+    chapter = campaign.current_chapter
+    objectives = GameMasterChapterObjective.query.filter_by(
+        campaign_id=campaign.id, chapter_number=chapter
+    ).order_by(GameMasterChapterObjective.id.asc()).all()
+
+    if not objectives:
+        objectives = [
+            GameMasterChapterObjective(
+                campaign_id=campaign.id, chapter_number=chapter,
+                objective_key="complete_campaign_quests", objective_type="real_world",
+                title="Complete campaign side quests",
+                description="Complete three real-world quests assigned by the Game Master.",
+                required_count=3, completed_count=0
+            ),
+            GameMasterChapterObjective(
+                campaign_id=campaign.id, chapter_number=chapter,
+                objective_key="defeat_chapter_encounter", objective_type="rpg",
+                title="Defeat the chapter's enemies",
+                description="Defeat the RPG encounters assigned to this chapter. Encounter tracking will be connected in the next phase step.",
+                required_count=1, completed_count=0
+            )
+        ]
+        db.session.add_all(objectives)
+        db.session.commit()
+
+    completed_quests = (
+        db.session.query(func.count(func.distinct(GameMasterCampaignQuest.quest_id)))
+        .join(QuestCompletion, QuestCompletion.quest_id == GameMasterCampaignQuest.quest_id)
+        .filter(
+            GameMasterCampaignQuest.campaign_id == campaign.id,
+            GameMasterCampaignQuest.user_id == current_user.id,
+            QuestCompletion.user_id == current_user.id
+        ).scalar()
+    ) or 0
+
+    payload = []
+    for objective in objectives:
+        count = objective.completed_count
+        if objective.objective_type == "real_world" and objective.objective_key == "complete_campaign_quests":
+            count = min(completed_quests, objective.required_count)
+        payload.append({
+            "id": objective.id,
+            "key": objective.objective_key,
+            "type": objective.objective_type,
+            "title": objective.title,
+            "description": objective.description,
+            "required_count": objective.required_count,
+            "completed_count": count,
+            "status": "completed" if count >= objective.required_count else "active"
+        })
+
+    return jsonify({
+        "success": True,
+        "campaign_id": campaign.id,
+        "current_chapter": chapter,
+        "objectives": payload
+    })
+
+
 @app.route("/game-master/generate-quests", methods=["POST"])
 @login_required
 def game_master_generate_quests():
