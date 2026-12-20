@@ -60,6 +60,21 @@
         <p id="gmWorldStatus" class="gm-world-status" aria-live="polite"></p>
     </section>
 
+    <section class="gm-objectives-panel" aria-label="Chapter objectives">
+        <div class="gm-objectives-heading">
+            <div>
+                <div class="gm-campaign-label">CHAPTER PROGRESSION</div>
+                <h2>Chapter Objectives</h2>
+                <p>Both real-world and RPG objectives contribute to your campaign progress.</p>
+            </div>
+            <span id="gmObjectivesChapter" class="gm-world-chapter">CHAPTER {{ campaign.current_chapter if campaign else 1 }}</span>
+        </div>
+        <div id="gmObjectives" class="gm-objectives-list">
+            <p class="gm-objective-empty">Your chapter objectives will appear when your campaign begins.</p>
+        </div>
+        <p id="gmObjectivesStatus" class="gm-objectives-status" aria-live="polite"></p>
+    </section>
+
     <section class="gm-quest-generator">
         <div class="gm-quest-generator-heading">
             <div>
@@ -123,6 +138,7 @@
         generateQuestsUrl: {{ url_for('game_master_generate_quests') | tojson }},
         acceptQuestUrl: {{ url_for('game_master_accept_quest') | tojson }},
         worldUrl: {{ url_for('game_master_world') | tojson }},
+        objectivesUrl: {{ url_for('game_master_objectives') | tojson }},
         campaignId: {{ campaign.id if campaign else 'null' }}
     };
 </script>
