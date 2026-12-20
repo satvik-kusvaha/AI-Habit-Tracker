@@ -470,12 +470,13 @@ Rules:
             **stats
         })
 
-    if len(validated) < 2:
+    if len(validated) < 4:
         raise RuntimeError("The AI provider did not return enough valid encounters.")
     if not any(e["encounter_type"] == "npc" and e["npc_disposition"] == "friendly" for e in validated):
         raise RuntimeError("The generated encounters did not include a friendly NPC.")
-    if not any(e["encounter_type"] == "enemy" for e in validated):
-        raise RuntimeError("The generated encounters did not include a regular enemy.")
+    for required_type in {"enemy", "miniboss", "boss"}:
+        if not any(e["encounter_type"] == required_type for e in validated):
+            raise RuntimeError(f"The generated encounters did not include a {required_type} encounter.")
     return validated[:6]
 
 
