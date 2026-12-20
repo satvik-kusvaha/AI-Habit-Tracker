@@ -434,6 +434,58 @@ class GameMasterMessage(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
 
 
+def try_advance_campaign_chapter(campaign):
+    """
+    Advance a campaign only when every objective in its current chapter
+    has been completed. Real-world progress is verified from quest completion
+    records; RPG progress is maintained by verified battle victories.
+    """
+    objectives = GameMasterChapterObjective.query.filter_by(
+        campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter
+    ).all()
+
+    if not objectives:
+        return False
+
+    # A chapter must contain both progression tracks. This prevents a legacy
+    # campaign with only a real-world objective from advancing prematurely.
+    objective_types = {objective.objective_type for objective in objectives}
+    if not {"real_world", "rpg"}.issubset(objective_types):
+        return False
+
+    all_complete = True
+
+    for objective in objectives:
+        completed_count = objective.completed_count
+
+        if objective.objective_type == "real_world":
+            completed_count = (
+                db.session.query(func.count(func.distinct(GameMasterObjectiveQuest.quest_id)))
+                .join(
+                    QuestCompletion,
+                    QuestCompletion.quest_id == GameMasterObjectiveQuest.quest_id
+                )
+                .filter(
+                    GameMasterObjectiveQuest.objective_id == objective.id,
+                    GameMasterObjectiveQuest.user_id == campaign.user_id,
+                    QuestCompletion.user_id == campaign.user_id
+                )
+                .scalar()
+            ) or 0
+
+        if completed_count < objective.required_count:
+            all_complete = False
+            break
+
+    if not all_complete:
+        return False
+
+    campaign.current_chapter += 1
+    campaign.updated_at = datetime.now(UTC)
+    return True
+
+
 # ======================
 # ROUTES
 # ======================
@@ -622,38 +674,46 @@ def complete_quest():
         ).first()
 
         if campaign:
-            # Count distinct linked quests with at least one completion.
-            # Repeat completions of a recurring quest only count once.
-            completed_campaign_quests = (
-                db.session.query(func.count(func.distinct(GameMasterCampaignQuest.quest_id)))
-                .join(
-                    QuestCompletion,
-                    QuestCompletion.quest_id == GameMasterCampaignQuest.quest_id
-                )
-                .filter(
-                    GameMasterCampaignQuest.campaign_id == campaign.id,
-                    GameMasterCampaignQuest.user_id == current_user.id,
-                    QuestCompletion.user_id == current_user.id
-                )
-                .scalar()
-            ) or 0
+            # Count distinct completed quests linked to the current chapter's
+            # real-world objective. Completing these quests never bypasses the
+            # separate RPG objective.
+            real_world_objective = GameMasterChapterObjective.query.filter_by(
+                campaign_id=campaign.id,
+                chapter_number=campaign.current_chapter,
+                objective_key="complete_campaign_quests",
+                objective_type="real_world"
+            ).first()
 
-            # One chapter is earned for every three distinct campaign quests.
-            target_chapter = 1 + (completed_campaign_quests // 3)
-            chapter_advanced = target_chapter > campaign.current_chapter
+            completed_real_world_quests = 0
+            if real_world_objective is not None:
+                completed_real_world_quests = (
+                    db.session.query(func.count(func.distinct(GameMasterObjectiveQuest.quest_id)))
+                    .join(
+                        QuestCompletion,
+                        QuestCompletion.quest_id == GameMasterObjectiveQuest.quest_id
+                    )
+                    .filter(
+                        GameMasterObjectiveQuest.objective_id == real_world_objective.id,
+                        GameMasterObjectiveQuest.user_id == current_user.id,
+                        QuestCompletion.user_id == current_user.id
+                    )
+                    .scalar()
+                ) or 0
 
-            if chapter_advanced:
-                campaign.current_chapter = target_chapter
-                campaign.updated_at = datetime.now(UTC)
-
-            progress_in_chapter = completed_campaign_quests % 3
+            chapter_advanced = try_advance_campaign_chapter(campaign)
             campaign_progress = {
                 "campaign_id": campaign.id,
                 "current_chapter": campaign.current_chapter,
-                "completed_campaign_quests": completed_campaign_quests,
-                "quests_completed_in_chapter": progress_in_chapter,
-                "quests_required_for_next_chapter": 3 - progress_in_chapter,
-                "chapter_advanced": chapter_advanced
+                "completed_real_world_quests": completed_real_world_quests,
+                "real_world_quests_required": (
+                    real_world_objective.required_count
+                    if real_world_objective is not None else 0
+                ),
+                "chapter_advanced": chapter_advanced,
+                "message": (
+                    "Both the real-world and RPG objectives must be completed "
+                    "before the next chapter unlocks."
+                )
             }
 
     db.session.commit()
