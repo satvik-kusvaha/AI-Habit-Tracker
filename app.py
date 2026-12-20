@@ -2484,14 +2484,20 @@ def game_master_objectives():
 def game_master_generate_encounters():
     """Generate and persist the current chapter's encounters for a campaign location."""
     data = request.get_json(silent=True) or {}
-    try:
-        campaign_id = int(data.get("campaign_id"))
-    except (TypeError, ValueError):
-        return jsonify({"error": "A valid campaign is required."}), 400
+    campaign_id = data.get("campaign_id")
+    campaign_query = GameMasterCampaign.query.filter_by(
+        user_id=current_user.id, is_active=True
+    )
+    if campaign_id is not None:
+        try:
+            campaign_id = int(campaign_id)
+        except (TypeError, ValueError):
+            return jsonify({"error": "A valid campaign is required."}), 400
+        campaign_query = campaign_query.filter_by(id=campaign_id)
+    else:
+        campaign_query = campaign_query.order_by(GameMasterCampaign.updated_at.desc())
 
-    campaign = GameMasterCampaign.query.filter_by(
-        id=campaign_id, user_id=current_user.id, is_active=True
-    ).first()
+    campaign = campaign_query.first()
     if campaign is None:
         return jsonify({"error": "Campaign not found."}), 404
 
