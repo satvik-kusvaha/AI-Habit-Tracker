@@ -15,6 +15,13 @@
     const locationsContainer = document.getElementById("gmLocations");
     const worldChapter = document.getElementById("gmWorldChapter");
     const worldStatus = document.getElementById("gmWorldStatus");
+    const encountersContainer = document.getElementById("gmEncounters");
+    const encounterLocationLabel = document.getElementById("gmEncounterLocation");
+    const encounterStatus = document.getElementById("gmEncounterStatus");
+    const generateEncountersButton = document.getElementById("gmGenerateEncounters");
+    let selectedLocationId = null;
+    let currentEncounterFilter = "all";
+    let loadedEncounters = [];
 
 
     function addMessage(role, content) {
@@ -37,6 +44,8 @@
 
         currentLocation.replaceChildren();
         if (world.current_location) {
+            selectedLocationId = world.current_location.id;
+            loadEncounters();
             const tag = document.createElement("span");
             tag.className = "gm-current-tag";
             tag.textContent = "CURRENT LOCATION";
@@ -65,6 +74,26 @@
             meta.textContent = location.is_current ? "Current location" :
                 (location.status === "locked" ? "Locked · Chapter " : "Discovered · Chapter ") +
                 location.chapter_number;
+            if (location.status !== "locked") {
+                card.classList.add("is-selectable");
+                if (location.id === selectedLocationId) card.classList.add("is-selected");
+                card.tabIndex = 0;
+                card.setAttribute("role", "button");
+                card.setAttribute("aria-label", "View encounters at " + location.name);
+                const selectLocation = () => {
+                    selectedLocationId = location.id;
+                    locationsContainer.querySelectorAll(".gm-location-card").forEach(item => item.classList.remove("is-selected"));
+                    card.classList.add("is-selected");
+                    loadEncounters();
+                };
+                card.addEventListener("click", selectLocation);
+                card.addEventListener("keydown", event => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        selectLocation();
+                    }
+                });
+            }
             card.append(title, description, meta);
             locationsContainer.appendChild(card);
         });
@@ -91,6 +120,124 @@
             worldStatus.textContent = error.message;
         }
     }
+
+
+    function renderEncounters(encounters) {
+        loadedEncounters = encounters || [];
+        encountersContainer.replaceChildren();
+        const visible = loadedEncounters.filter(encounter =>
+            currentEncounterFilter === "all" || encounter.type === currentEncounterFilter
+        );
+        visible.forEach(encounter => {
+            const card = document.createElement("article");
+            card.className = "gm-encounter-card gm-encounter-" + encounter.type +
+                (encounter.status === "locked" ? " is-locked" : "");
+            const top = document.createElement("div");
+            top.className = "gm-encounter-card-top";
+            const sprite = document.createElement("div");
+            sprite.className = "gm-encounter-sprite";
+            sprite.textContent = encounter.emoji || "❔";
+            sprite.setAttribute("aria-hidden", "true");
+            const identity = document.createElement("div");
+            identity.className = "gm-encounter-identity";
+            const name = document.createElement("h3");
+            name.textContent = encounter.name;
+            const type = document.createElement("span");
+            const typeNames = {npc: "NPC", enemy: "REGULAR ENEMY", miniboss: "MINI-BOSS", boss: "CHAPTER BOSS"};
+            type.textContent = typeNames[encounter.type] || encounter.type.toUpperCase();
+            identity.append(name, type);
+            top.append(sprite, identity);
+            const status = document.createElement("span");
+            status.className = "gm-encounter-status-tag status-" + encounter.status;
+            status.textContent = encounter.status.toUpperCase();
+            const description = document.createElement("p");
+            description.textContent = encounter.description;
+            card.append(top, status, description);
+            if (encounter.type === "npc") {
+                const disposition = document.createElement("span");
+                disposition.className = "gm-encounter-disposition";
+                disposition.textContent = (encounter.disposition || "neutral").toUpperCase() + " NPC";
+                card.appendChild(disposition);
+                if (encounter.dialogue) {
+                    const dialogue = document.createElement("blockquote");
+                    dialogue.textContent = "“" + encounter.dialogue + "”";
+                    card.appendChild(dialogue);
+                }
+            } else {
+                const stats = document.createElement("div");
+                stats.className = "gm-encounter-stats";
+                stats.textContent = "LVL " + encounter.level + " · HP " + encounter.max_health +
+                    " · ATK " + encounter.attack_power + " · DEF " + encounter.defense;
+                card.appendChild(stats);
+            }
+            encountersContainer.appendChild(card);
+        });
+        if (visible.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "gm-encounter-empty";
+            empty.textContent = loadedEncounters.length
+                ? "No encounters match this category."
+                : "No encounters have been created here yet. Generate encounters to populate this location.";
+            encountersContainer.appendChild(empty);
+        }
+    }
+
+    async function loadEncounters() {
+        if (!campaignId || !selectedLocationId) return;
+        encounterLocationLabel.textContent = "Loading encounters...";
+        try {
+            const url = new URL(window.GAME_MASTER_CONFIG.encountersUrl, window.location.origin);
+            url.searchParams.set("campaign_id", campaignId);
+            url.searchParams.set("location_id", selectedLocationId);
+            const response = await fetch(url);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Could not load encounters.");
+            encounterLocationLabel.textContent = "Encounters at " + data.location.name;
+            renderEncounters(data.encounters || []);
+            generateEncountersButton.disabled = false;
+            generateEncountersButton.textContent = data.generated ? "Refresh Encounters" : "Generate Encounters";
+            encounterStatus.textContent = "";
+        } catch (error) {
+            encounterLocationLabel.textContent = "Encounter data unavailable.";
+            encounterStatus.textContent = error.message;
+            renderEncounters([]);
+        }
+    }
+
+    generateEncountersButton.addEventListener("click", async () => {
+        if (!campaignId || !selectedLocationId) {
+            encounterStatus.textContent = "Start a campaign and select an unlocked location first.";
+            return;
+        }
+        generateEncountersButton.disabled = true;
+        generateEncountersButton.textContent = "Generating...";
+        encounterStatus.textContent = "The Game Master is creating the people and creatures in this location...";
+        try {
+            const response = await fetch(window.GAME_MASTER_CONFIG.generateEncountersUrl, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({campaign_id: campaignId, location_id: selectedLocationId})
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Could not generate encounters.");
+            await loadEncounters();
+            encounterStatus.textContent = data.message || "Encounters are ready.";
+        } catch (error) {
+            encounterStatus.textContent = error.message;
+        } finally {
+            generateEncountersButton.disabled = false;
+        }
+    });
+
+    document.querySelectorAll(".gm-encounter-filter").forEach(button => {
+        button.addEventListener("click", () => {
+            currentEncounterFilter = button.dataset.filter;
+            document.querySelectorAll(".gm-encounter-filter").forEach(item =>
+                item.classList.toggle("is-active", item === button)
+            );
+            renderEncounters(loadedEncounters);
+        });
+    });
 
     function renderObjectives(data) {
         const chapterLabel = document.getElementById("gmObjectivesChapter");
