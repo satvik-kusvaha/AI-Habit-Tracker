@@ -309,6 +309,176 @@ Rules:
     return validated
 
 
+def generate_campaign_encounters(campaign_title, story_premise, campaign_objective, chapter_number, location):
+    """Generate validated campaign encounters; backend remains responsible for persistence."""
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise RuntimeError("OPENROUTER_API_KEY is not configured.")
+
+    model = os.getenv("OPENROUTER_MODEL", DEFAULT_MODEL)
+    system_prompt = """Design a small set of encounters for a teen-friendly fantasy RPG campaign.
+
+Return ONLY valid JSON in this exact shape:
+{"encounters":[
+  {
+    "encounter_key":"stable_lowercase_key",
+    "name":"Encounter name",
+    "encounter_type":"npc|enemy|miniboss|boss",
+    "npc_disposition":"friendly|hostile|neutral|null",
+    "sprite_emoji":"one emoji",
+    "description":"Short setting-appropriate description",
+    "dialogue":"Optional short dialogue or null",
+    "is_combatant":true,
+    "level":1,
+    "max_health":100,
+    "attack_power":8,
+    "defense":4
+  }
+]}
+
+Rules:
+- Return 4 to 6 distinct encounters, including at least one friendly NPC and at least one regular enemy.
+- Include a mini-boss or chapter boss only when it makes sense for this chapter; otherwise use more regular encounters.
+- NPCs may be friendly, neutral, or hostile. Friendly and neutral NPCs must have is_combatant=false. A hostile NPC may be combatant=true.
+- enemy, miniboss, and boss encounters must have is_combatant=true and npc_disposition=null.
+- Use sensible, balanced, positive integer combat stats. Regular enemies should be weaker than minibosses, and minibosses weaker than chapter bosses.
+- Use sprite_emoji as a single suitable emoji, not an image URL.
+- Give each encounter a unique stable encounter_key using lowercase letters, numbers, and underscores.
+- Keep descriptions and dialogue concise. Do not include graphic violence, sexual content, or frightening detail.
+- Do not include real-world tasks, rewards, gold, equipment, or claims that game state has changed.
+- The chapter boss, if included, should be marked as encounter_type="boss".
+- Do not include Markdown fences or text outside the JSON.
+"""
+    user_prompt = json.dumps({
+        "campaign_title": campaign_title,
+        "story_premise": story_premise,
+        "main_real_world_objective": campaign_objective,
+        "chapter_number": chapter_number,
+        "location": location
+    }, ensure_ascii=False)
+
+    response = requests.post(
+        OPENROUTER_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-OpenRouter-Title": "Productivity RPG",
+        },
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.7,
+            "max_tokens": 2200,
+            "response_format": {"type": "json_object"},
+        },
+        timeout=(10, 60),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError("The AI provider returned an empty encounter response.")
+
+    raw_content = choices[0].get("message", {}).get("content")
+    if not isinstance(raw_content, str) or not raw_content.strip():
+        raise RuntimeError("The AI provider returned an invalid encounter response.")
+
+    cleaned = raw_content.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].strip()
+    try:
+        result = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start < 0 or end <= start:
+            raise RuntimeError("The AI provider did not return valid encounter JSON.")
+        result = json.loads(cleaned[start:end + 1])
+
+    raw_encounters = result.get("encounters")
+    if not isinstance(raw_encounters, list):
+        raise RuntimeError("The AI provider returned an invalid encounter list.")
+
+    allowed_types = {"npc", "enemy", "miniboss", "boss"}
+    allowed_dispositions = {"friendly", "hostile", "neutral"}
+    validated = []
+    used_keys = set()
+
+    for item in raw_encounters:
+        if not isinstance(item, dict):
+            continue
+        key = item.get("encounter_key")
+        name = item.get("name")
+        encounter_type = item.get("encounter_type")
+        emoji = item.get("sprite_emoji")
+        description = item.get("description")
+        if not all(isinstance(value, str) and value.strip() for value in (key, name, encounter_type, emoji, description)):
+            continue
+        key = key.strip().lower()
+        if (not key.replace("_", "").isalnum() or key in used_keys or
+                encounter_type not in allowed_types):
+            continue
+
+        disposition = item.get("npc_disposition")
+        if encounter_type == "npc":
+            if disposition not in allowed_dispositions:
+                continue
+        else:
+            disposition = None
+
+        is_combatant = item.get("is_combatant")
+        if not isinstance(is_combatant, bool):
+            continue
+        if encounter_type in {"enemy", "miniboss", "boss"}:
+            is_combatant = True
+        elif disposition in {"friendly", "neutral"}:
+            is_combatant = False
+
+        stats = {}
+        valid_stats = True
+        for field, default, maximum in (
+            ("level", 1, 100),
+            ("max_health", 100, 100000),
+            ("attack_power", 5, 10000),
+            ("defense", 5, 10000),
+        ):
+            value = item.get(field, default)
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
+                valid_stats = False
+                break
+            stats[field] = value
+        if not valid_stats:
+            continue
+
+        dialogue = item.get("dialogue")
+        if dialogue is not None and not isinstance(dialogue, str):
+            dialogue = None
+        used_keys.add(key)
+        validated.append({
+            "encounter_key": key[:100],
+            "name": name.strip()[:150],
+            "encounter_type": encounter_type,
+            "npc_disposition": disposition,
+            "sprite_emoji": emoji.strip()[:32],
+            "description": description.strip()[:1200],
+            "dialogue": dialogue.strip()[:1000] if dialogue else None,
+            "is_combatant": is_combatant,
+            **stats
+        })
+
+    if len(validated) < 2:
+        raise RuntimeError("The AI provider did not return enough valid encounters.")
+    if not any(e["encounter_type"] == "npc" and e["npc_disposition"] == "friendly" for e in validated):
+        raise RuntimeError("The generated encounters did not include a friendly NPC.")
+    if not any(e["encounter_type"] == "enemy" for e in validated):
+        raise RuntimeError("The generated encounters did not include a regular enemy.")
+    return validated[:6]
+
+
 def generate_campaign_chapter(
     campaign_title,
     story_premise,
