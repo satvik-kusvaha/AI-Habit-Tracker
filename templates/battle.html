@@ -226,7 +226,7 @@
             <article id="enemyCard" class="combatant">
                 <h2>{{ enemy.name }}</h2>
 
-                <div class="combat-sprite">👹</div>
+                <div class="combat-sprite" id="enemy-sprite">{{ enemy_sprite or "👹" }}</div>
 
                 <p>Level {{ enemy.level }}</p>
 
