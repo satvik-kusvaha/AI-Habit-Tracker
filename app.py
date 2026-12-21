@@ -1297,6 +1297,38 @@ def award_campaign_encounter_rewards(encounter, player):
     import random
 
     drops = GameMasterEncounterDrop.query.filter_by(encounter_id=encounter.id).all()
+    if not drops:
+        # Backfill encounters created before loot tables were introduced.
+        scale = max(1, encounter.level)
+        if encounter.encounter_type == "miniboss":
+            scale *= 2
+        elif encounter.encounter_type == "boss":
+            scale *= 4
+        drops.append(GameMasterEncounterDrop(
+            encounter_id=encounter.id,
+            drop_type="gold",
+            drop_chance=1.0,
+            min_quantity=10 * scale,
+            max_quantity=20 * scale
+        ))
+        weapons = WeaponModel.query.order_by(WeaponModel.id.asc()).all()
+        armors = ArmorModel.query.order_by(ArmorModel.id.asc()).all()
+        if weapons and encounter.encounter_type in {"enemy", "miniboss", "boss"}:
+            drops.append(GameMasterEncounterDrop(
+                encounter_id=encounter.id,
+                drop_type="weapon",
+                weapon_id=random.choice(weapons).id,
+                drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35
+            ))
+        if armors and encounter.encounter_type in {"enemy", "miniboss", "boss"}:
+            drops.append(GameMasterEncounterDrop(
+                encounter_id=encounter.id,
+                drop_type="armor",
+                armor_id=random.choice(armors).id,
+                drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35
+            ))
+        db.session.add_all(drops)
+
     awarded = []
 
     # Every campaign combat encounter grants a small base gold reward, even if
