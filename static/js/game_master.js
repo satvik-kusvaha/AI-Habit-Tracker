@@ -210,8 +210,9 @@
                 questionForm.append(question, askButton);
                 conversation.append(advice, questionForm);
                 let hasOpened = false;
+                let hasReceivedAdvice = false;
 
-                async function requestAdvice(message) {
+                async function requestAdvice(message, showQuestion = false) {
                     askButton.disabled = true;
                     talkButton.disabled = true;
                     askButton.textContent = "Thinking...";
@@ -224,10 +225,21 @@
                         });
                         const data = await response.json();
                         if (!response.ok) throw new Error(data.error || "Could not reach this NPC.");
+                        if (showQuestion) {
+                            const playerEntry = document.createElement("p");
+                            playerEntry.className = "gm-npc-player-entry";
+                            playerEntry.textContent = "You: " + message;
+                            advice.appendChild(playerEntry);
+                        }
                         const entry = document.createElement("p");
                         entry.className = "gm-npc-advice-entry";
-                        entry.textContent = data.reply;
-                        advice.replaceChildren(entry);
+                        entry.textContent = encounter.name + ": " + data.reply;
+                        if (!hasReceivedAdvice) {
+                            advice.replaceChildren(entry);
+                            hasReceivedAdvice = true;
+                        } else {
+                            advice.appendChild(entry);
+                        }
                     } catch (error) {
                         advice.textContent = error.message;
                     } finally {
@@ -250,7 +262,7 @@
                     const message = question.value.trim();
                     if (!message) return;
                     question.value = "";
-                    requestAdvice(message);
+                    requestAdvice(message, true);
                 });
                 card.append(talkButton, conversation);
             }
