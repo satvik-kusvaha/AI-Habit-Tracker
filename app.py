@@ -1292,6 +1292,82 @@ def rpg_battle_page():
     )
 
 
+def award_campaign_encounter_rewards(encounter, player):
+    """Award configured campaign loot through the existing RPG gold and inventory tables."""
+    import random
+
+    drops = GameMasterEncounterDrop.query.filter_by(encounter_id=encounter.id).all()
+    awarded = []
+
+    # Every campaign combat encounter grants a small base gold reward, even if
+    # no optional drop table exists yet.
+    gold_awarded = 0
+    for drop in drops:
+        if random.random() > max(0.0, min(1.0, drop.drop_chance)):
+            continue
+        quantity = random.randint(
+            max(0, drop.min_quantity),
+            max(drop.min_quantity, drop.max_quantity)
+        )
+        if drop.drop_type == "gold":
+            gold_awarded += quantity
+        elif drop.drop_type == "weapon" and drop.weapon_id:
+            db.session.add(WeaponInventory(player_id=player.id, weapon_id=drop.weapon_id, equipped=False))
+            if drop.weapon:
+                awarded.append({"type": "weapon", "name": drop.weapon.name})
+        elif drop.drop_type == "armor" and drop.armor_id:
+            db.session.add(ArmorInventory(player_id=player.id, armor_id=drop.armor_id, equipped=False))
+            if drop.armor:
+                awarded.append({"type": "armor", "name": drop.armor.name})
+
+    if not any(drop.drop_type == "gold" for drop in drops):
+        gold_awarded = random.randint(10, 20) * max(1, encounter.level)
+    player.gold += gold_awarded
+    awarded.insert(0, {"type": "gold", "amount": gold_awarded})
+    return awarded
+
+
+def refresh_campaign_encounter_progress(campaign):
+    """Update the chapter's RPG objective and unlock staged encounters."""
+    encounters = GameMasterEncounter.query.filter_by(
+        campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter
+    ).all()
+    combatants = [e for e in encounters if e.is_combatant]
+
+    if not combatants:
+        return
+
+    regular = [
+        e for e in combatants
+        if e.encounter_type == "enemy"
+        or (e.encounter_type == "npc" and e.npc_disposition == "hostile")
+    ]
+    minibosses = [e for e in combatants if e.encounter_type == "miniboss"]
+
+    regular_cleared = all(e.status == "defeated" for e in regular) if regular else True
+    if regular_cleared:
+        for encounter in minibosses:
+            if encounter.status == "locked":
+                encounter.status = "available"
+
+    minibosses_cleared = all(e.status == "defeated" for e in minibosses) if minibosses else True
+    if regular_cleared and minibosses_cleared:
+        for encounter in combatants:
+            if encounter.encounter_type == "boss" and encounter.status == "locked":
+                encounter.status = "available"
+
+    objective = GameMasterChapterObjective.query.filter_by(
+        campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter,
+        objective_type="rpg"
+    ).first()
+    if objective:
+        objective.required_count = len(combatants)
+        objective.completed_count = sum(1 for e in combatants if e.status == "defeated")
+        objective.status = "completed" if objective.completed_count >= objective.required_count else "active"
+
+
 @app.route("/rpg/battle/turn", methods=["POST"])
 @login_required
 def rpg_battle_turn():
@@ -1329,6 +1405,7 @@ def rpg_battle_turn():
 
     state.player_hp = max(0, hero.health)
     state.enemy_hp = max(0, enemy.health)
+    rewards = []
 
     if state.enemy_hp <= 0:
         state.status = "victory"
@@ -1340,23 +1417,30 @@ def rpg_battle_turn():
     if state.status != "active":
         state.finished_at = datetime.now(UTC)
         player.health = state.player_hp
-        player.gold = hero.gold
         player.attack_power = hero.attack_power
         player.defense = hero.defense
         player.level = hero.level
         current_user.user_xp = hero.xp
 
         if state.status == "victory":
-            player.gold += state.enemy_gold_reward
             if state.encounter_id:
                 encounter = db.session.get(GameMasterEncounter, state.encounter_id)
                 if encounter and encounter.status == "available":
                     encounter.status = "defeated"
                     encounter.defeated_at = datetime.now(UTC)
-            result = "Victory!"
+                    rewards = award_campaign_encounter_rewards(encounter, player)
+                    campaign = db.session.get(GameMasterCampaign, state.campaign_id)
+                    if campaign:
+                        refresh_campaign_encounter_progress(campaign)
+                        try_advance_campaign_chapter(campaign)
+                else:
+                    player.gold += state.enemy_gold_reward
+                    rewards = [{"type": "gold", "amount": state.enemy_gold_reward}]
+            else:
+                player.gold += state.enemy_gold_reward
+                rewards = [{"type": "gold", "amount": state.enemy_gold_reward}]
         else:
-            player.gold -= state.enemy_gold_reward
-            result = "Defeat!"
+            player.gold = max(0, player.gold - state.enemy_gold_reward)
 
         current_user.gold = player.gold
 
@@ -1369,7 +1453,8 @@ def rpg_battle_turn():
         "player_max_hp": hero.max_health,
         "enemy_hp": state.enemy_hp,
         "enemy_max_hp": state.enemy_max_health,
-        "status": state.status
+        "status": state.status,
+        "rewards": rewards
     })
 
 
