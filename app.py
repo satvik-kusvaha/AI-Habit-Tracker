@@ -2623,6 +2623,14 @@ def game_master_encounters():
     if location.status == "locked":
         return jsonify({"error": "This location is still locked."}), 403
 
+    # Backfill repeatability for encounters created before this rule existed.
+    GameMasterEncounter.query.filter(
+        GameMasterEncounter.campaign_id == campaign.id,
+        GameMasterEncounter.chapter_number == campaign.current_chapter,
+        GameMasterEncounter.encounter_type.in_(["enemy", "miniboss"])
+    ).update({"is_repeatable": True}, synchronize_session=False)
+    db.session.commit()
+
     encounters = GameMasterEncounter.query.filter_by(
         campaign_id=campaign.id, chapter_number=campaign.current_chapter, location_id=location.id
     ).order_by(GameMasterEncounter.encounter_type.asc(), GameMasterEncounter.id.asc()).all()
