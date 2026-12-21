@@ -2902,6 +2902,35 @@ def game_master_generate_encounters():
         db.session.add_all(encounters)
         db.session.flush()
 
+        # The RPG objective must reflect the actual generated combat roster,
+        # rather than the placeholder count used before encounters existed.
+        rpg_objective = GameMasterChapterObjective.query.filter_by(
+            campaign_id=campaign.id,
+            chapter_number=campaign.current_chapter,
+            objective_type="rpg"
+        ).first()
+        combatant_count = sum(1 for encounter in encounters if encounter.is_combatant)
+        if rpg_objective is None:
+            rpg_objective = GameMasterChapterObjective(
+                campaign_id=campaign.id,
+                chapter_number=campaign.current_chapter,
+                objective_key="defeat_chapter_encounters",
+                objective_type="rpg",
+                title="Defeat the chapter's encounters",
+                description="Defeat the regular enemies, mini-bosses, and chapter boss.",
+                required_count=combatant_count,
+                completed_count=0
+            )
+            db.session.add(rpg_objective)
+        else:
+            rpg_objective.required_count = combatant_count
+            rpg_objective.completed_count = sum(
+                1 for encounter in encounters if encounter.is_combatant and encounter.status == "defeated"
+            )
+            rpg_objective.status = (
+                "completed" if rpg_objective.completed_count >= rpg_objective.required_count else "active"
+            )
+
         # Build loot tables from the user's existing RPG item catalog.
         available_weapons = WeaponModel.query.order_by(WeaponModel.id.asc()).all()
         available_armor = ArmorModel.query.order_by(ArmorModel.id.asc()).all()
