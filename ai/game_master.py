@@ -96,6 +96,7 @@ def generate_npc_advice(
     player_goal,
     player_context,
     campaign_context,
+    world_events,
     conversation_history,
     player_message
 ):
@@ -113,6 +114,10 @@ CHARACTER
 - You may use light fantasy flavor, but advice must be clear and directly actionable.
 - Remember the supplied conversation history. Do not repeat the same advice unless the player asks.
 - Acknowledge relevant previous conversations and campaign developments naturally.
+- Review the supplied NEW WORLD EVENTS. If any are present, react to one or two that matter to this NPC, their location, or the player's goal. Do not pretend the NPC personally witnessed an event unless the context supports it; they may have heard news or rumors.
+- If no new events are supplied, do not invent a recent event or force a reaction.
+- Let personality shape the reaction: different NPCs should not all respond with the same wording or emotional tone.
+- Connect world-event reactions to practical, goal-specific advice when useful.
 - Offer one or two useful suggestions at a time, with a brief reason.
 - If the goal is unclear, ask one focused question.
 - Adapt advice to the player's active workload and recent progress.
@@ -130,6 +135,7 @@ Return only the NPC's response, without quotation marks or a speaker label."""
         "player_goal": player_goal or "The player has not clearly stated a main goal yet.",
         "verified_player_context": player_context,
         "campaign_context": campaign_context,
+        "new_world_events_since_this_npc_last_spoke": world_events,
         "recent_conversation": conversation_history[-12:],
         "player_message": player_message
     }
