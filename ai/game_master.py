@@ -163,10 +163,37 @@ Return only the NPC's response, without quotation marks or a speaker label."""
     choices = payload.get("choices") or []
     if not choices:
         raise RuntimeError("The AI provider returned an empty NPC response.")
-    content = choices[0].get("message", {}).get("content")
-    if not isinstance(content, str) or not content.strip():
-        raise RuntimeError("The AI provider returned an invalid NPC response.")
-    return content.strip()
+    message = choices[0].get("message") or {}
+    content = message.get("content")
+
+    # OpenRouter usually returns content as a string, but some providers/models
+    # return an array of typed content blocks. Normalize both formats.
+    if isinstance(content, list):
+        text_parts = []
+        for part in content:
+            if isinstance(part, str) and part.strip():
+                text_parts.append(part.strip())
+            elif isinstance(part, dict) and part.get("type") in {"text", "output_text"}:
+                part_text = part.get("text")
+                if isinstance(part_text, str) and part_text.strip():
+                    text_parts.append(part_text.strip())
+        content = "\\n".join(text_parts)
+
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+
+    # Include safe response metadata in the exception for troubleshooting;
+    # never log the player's prompt, private context, or API credentials.
+    finish_reason = choices[0].get("finish_reason", "unknown")
+    refusal = message.get("refusal")
+    if isinstance(refusal, str) and refusal.strip():
+        raise RuntimeError(
+            f"The AI provider refused the NPC response (finish_reason={finish_reason})."
+        )
+    raise RuntimeError(
+        "The AI provider returned no usable NPC text "
+        f"(finish_reason={finish_reason}, message_fields={sorted(message.keys())})."
+    )
 
 
 def generate_campaign_quests(campaign_objective, player_context):
