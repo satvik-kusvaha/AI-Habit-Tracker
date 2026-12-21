@@ -498,10 +498,16 @@ def generate_campaign_chapter(
 The application backend has already unlocked this chapter. Your task is storytelling only.
 The player's real-world objective and wellbeing remain more important than the fiction.
 
-Return ONLY valid JSON with exactly these two string keys:
+Return ONLY valid JSON with these keys:
 {
   "narrative": "A vivid but concise chapter-opening scene",
-  "story_summary": "A short continuity note for future chapters"
+  "story_summary": "A short continuity note for future chapters",
+  "location": {
+    "name": "A distinct new location name",
+    "description": "A concise description of the new location",
+    "location_type": "settlement|wilderness|dungeon|landmark|region",
+    "world_summary": "A concise update describing the campaign world's current state"
+  }
 }
 
 Rules:
@@ -513,6 +519,8 @@ Rules:
 - You may introduce fictional locations, characters, mysteries, and obstacles.
 - Any new challenge that requires real-world work must remain a suggestion until the player discusses it or accepts a generated side quest.
 - Keep the narrative under 1,200 characters and the story summary under 500 characters.
+- The location must be a new, concrete place that naturally follows the previous chapter. Keep its name under 100 characters, description under 500 characters, and world_summary under 500 characters.
+- Use only one of these location_type values: settlement, wilderness, dungeon, landmark, region.
 - Keep the tone adventurous, encouraging, and appropriate for a teen audience.
 - Do not make promises about real-world outcomes or deadlines.
 - Do not use graphic violence, sexual content, or frightening detail.
@@ -573,12 +581,35 @@ Rules:
 
     narrative = result.get("narrative")
     story_summary = result.get("story_summary")
+    location = result.get("location")
     if not isinstance(narrative, str) or not narrative.strip():
         raise RuntimeError("The chapter response is missing its narrative.")
     if not isinstance(story_summary, str) or not story_summary.strip():
         raise RuntimeError("The chapter response is missing its story summary.")
+    if not isinstance(location, dict):
+        raise RuntimeError("The chapter response is missing its new location.")
+
+    location_name = location.get("name")
+    location_description = location.get("description")
+    location_type = location.get("location_type")
+    world_summary = location.get("world_summary")
+    allowed_location_types = {"settlement", "wilderness", "dungeon", "landmark", "region"}
+    if not isinstance(location_name, str) or not location_name.strip():
+        raise RuntimeError("The chapter location is missing its name.")
+    if not isinstance(location_description, str) or not location_description.strip():
+        raise RuntimeError("The chapter location is missing its description.")
+    if location_type not in allowed_location_types:
+        location_type = "region"
+    if not isinstance(world_summary, str) or not world_summary.strip():
+        world_summary = story_summary
 
     return {
         "narrative": narrative.strip()[:1200],
-        "story_summary": story_summary.strip()[:500]
+        "story_summary": story_summary.strip()[:500],
+        "location": {
+            "name": location_name.strip()[:100],
+            "description": location_description.strip()[:500],
+            "location_type": location_type,
+            "world_summary": world_summary.strip()[:500]
+        }
     }
