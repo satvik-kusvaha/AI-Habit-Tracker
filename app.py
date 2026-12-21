@@ -2466,6 +2466,83 @@ def game_master_chat():
 
         if chapter_event is not None and chapter_update is not None:
             db.session.add(chapter_event)
+            db.session.flush()
+
+            # Create the chapter's new destination and make it the active
+            # location, so chapter progression changes the actual RPG world.
+            location_data = chapter_update["location"]
+            next_location = GameMasterLocation.query.filter_by(
+                campaign_id=campaign.id,
+                chapter_number=campaign.current_chapter
+            ).first()
+            if next_location is None:
+                location_name = location_data["name"]
+                duplicate_name = GameMasterLocation.query.filter_by(
+                    campaign_id=campaign.id,
+                    name=location_name
+                ).first()
+                if duplicate_name:
+                    location_name = f"{location_name} · Chapter {campaign.current_chapter}"
+                next_location = GameMasterLocation(
+                    campaign_id=campaign.id,
+                    chapter_number=campaign.current_chapter,
+                    name=location_name,
+                    description=location_data["description"],
+                    location_type=location_data["location_type"],
+                    status="unlocked",
+                    is_safe_hub=False
+                )
+                db.session.add(next_location)
+                db.session.flush()
+
+            world_state = GameMasterWorldState.query.filter_by(
+                campaign_id=campaign.id
+            ).first()
+            if world_state is None:
+                world_state = GameMasterWorldState(
+                    campaign_id=campaign.id,
+                    current_location_id=next_location.id,
+                    world_summary=location_data["world_summary"]
+                )
+                db.session.add(world_state)
+            else:
+                world_state.current_location_id = next_location.id
+                world_state.world_summary = location_data["world_summary"]
+
+            # Every new chapter starts with both progression tracks.
+            real_world_objective = GameMasterChapterObjective.query.filter_by(
+                campaign_id=campaign.id,
+                chapter_number=campaign.current_chapter,
+                objective_key="complete_campaign_quests"
+            ).first()
+            if real_world_objective is None:
+                db.session.add(GameMasterChapterObjective(
+                    campaign_id=campaign.id,
+                    chapter_number=campaign.current_chapter,
+                    objective_key="complete_campaign_quests",
+                    objective_type="real_world",
+                    title="Complete campaign side quests",
+                    description="Complete three real-world quests assigned by the Game Master.",
+                    required_count=3,
+                    completed_count=0
+                ))
+
+            rpg_objective = GameMasterChapterObjective.query.filter_by(
+                campaign_id=campaign.id,
+                chapter_number=campaign.current_chapter,
+                objective_key="defeat_chapter_encounters"
+            ).first()
+            if rpg_objective is None:
+                db.session.add(GameMasterChapterObjective(
+                    campaign_id=campaign.id,
+                    chapter_number=campaign.current_chapter,
+                    objective_key="defeat_chapter_encounters",
+                    objective_type="rpg",
+                    title="Defeat the chapter's encounters",
+                    description="Defeat the regular enemies, mini-bosses, and chapter boss in this location.",
+                    required_count=1,
+                    completed_count=0
+                ))
 
         db.session.add(GameMasterMessage(
             user_id=current_user.id,
