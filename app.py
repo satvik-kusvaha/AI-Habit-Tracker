@@ -1060,13 +1060,35 @@ def productivity_data():
 def rpg():
     player = RPG_Player.query.filter_by(player_id=current_user.id).first()
     if player is None:
-            return "RPG player not found", 404
+        return "RPG player not found", 404
 
-    
+    # The campaign is presented as part of the existing RPG, not as a separate game.
+    campaign = GameMasterCampaign.query.filter_by(
+        user_id=current_user.id,
+        is_active=True
+    ).order_by(GameMasterCampaign.updated_at.desc()).first()
+
+    campaign_location = None
+    if campaign:
+        world_state = GameMasterWorldState.query.filter_by(
+            campaign_id=campaign.id
+        ).first()
+        if world_state and world_state.current_location_id:
+            campaign_location = db.session.get(
+                GameMasterLocation, world_state.current_location_id
+            )
+
+    active_battle = RPGBattle.query.filter_by(
+        user_id=current_user.id,
+        status="active"
+    ).order_by(RPGBattle.id.desc()).first()
 
     return render_template(
         "rpg.html",
-        player=player
+        player=player,
+        campaign=campaign,
+        campaign_location=campaign_location,
+        active_battle=active_battle
     )
 
 @app.route("/rpg/heal")
