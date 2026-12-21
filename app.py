@@ -2774,6 +2774,50 @@ def game_master_generate_encounters():
             encounters.append(encounter)
 
         db.session.add_all(encounters)
+        db.session.flush()
+
+        # Build loot tables from the user's existing RPG item catalog.
+        available_weapons = WeaponModel.query.order_by(WeaponModel.id.asc()).all()
+        available_armor = ArmorModel.query.order_by(ArmorModel.id.asc()).all()
+        for encounter in encounters:
+            if not encounter.is_combatant:
+                continue
+
+            reward_scale = max(1, encounter.level)
+            if encounter.encounter_type == "miniboss":
+                reward_scale *= 2
+            elif encounter.encounter_type == "boss":
+                reward_scale *= 4
+
+            db.session.add(GameMasterEncounterDrop(
+                encounter_id=encounter.id,
+                drop_type="gold",
+                drop_chance=1.0,
+                min_quantity=10 * reward_scale,
+                max_quantity=20 * reward_scale
+            ))
+
+            # Optional equipment drops use existing item definitions and
+            # existing inventory tables; no parallel item catalog is created.
+            if available_weapons and encounter.encounter_type in {"enemy", "miniboss", "boss"}:
+                db.session.add(GameMasterEncounterDrop(
+                    encounter_id=encounter.id,
+                    drop_type="weapon",
+                    weapon_id=random.choice(available_weapons).id,
+                    drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35,
+                    min_quantity=1,
+                    max_quantity=1
+                ))
+            if available_armor and encounter.encounter_type in {"enemy", "miniboss", "boss"}:
+                db.session.add(GameMasterEncounterDrop(
+                    encounter_id=encounter.id,
+                    drop_type="armor",
+                    armor_id=random.choice(available_armor).id,
+                    drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35,
+                    min_quantity=1,
+                    max_quantity=1
+                ))
+
         db.session.commit()
     except Exception as error:
         db.session.rollback()
