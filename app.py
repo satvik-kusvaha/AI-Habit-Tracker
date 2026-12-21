@@ -2636,7 +2636,7 @@ def game_master_encounters():
             "id": e.id, "name": e.name, "type": e.encounter_type,
             "disposition": e.npc_disposition, "emoji": e.sprite_emoji,
             "description": e.description, "dialogue": e.dialogue,
-            "is_combatant": e.is_combatant, "level": e.level,
+            "is_combatant": e.is_combatant, "is_repeatable": e.is_repeatable, "level": e.level,
             "max_health": e.max_health, "attack_power": e.attack_power,
             "defense": e.defense, "status": e.status
         } for e in encounters]
@@ -2773,7 +2773,7 @@ def game_master_generate_encounters():
                 "id": e.id, "name": e.name, "type": e.encounter_type,
                 "disposition": e.npc_disposition, "emoji": e.sprite_emoji,
                 "description": e.description, "dialogue": e.dialogue,
-                "is_combatant": e.is_combatant, "status": e.status
+                "is_combatant": e.is_combatant, "is_repeatable": e.is_repeatable, "status": e.status
             } for e in existing]
         })
 
@@ -2873,7 +2873,7 @@ def game_master_generate_encounters():
             "id": e.id, "name": e.name, "type": e.encounter_type,
             "disposition": e.npc_disposition, "emoji": e.sprite_emoji,
             "description": e.description, "dialogue": e.dialogue,
-            "is_combatant": e.is_combatant, "status": e.status
+            "is_combatant": e.is_combatant, "is_repeatable": e.is_repeatable, "status": e.status
         } for e in encounters]
     }), 201
 
