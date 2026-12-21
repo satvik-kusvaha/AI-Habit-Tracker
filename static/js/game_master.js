@@ -158,17 +158,45 @@
                 disposition.className = "gm-encounter-disposition";
                 disposition.textContent = (encounter.disposition || "neutral").toUpperCase() + " NPC";
                 card.appendChild(disposition);
-                if (encounter.dialogue) {
-                    const dialogue = document.createElement("blockquote");
-                    dialogue.textContent = "“" + encounter.dialogue + "”";
-                    card.appendChild(dialogue);
-                }
-            } else {
+            }
+
+            if (encounter.is_combatant) {
                 const stats = document.createElement("div");
                 stats.className = "gm-encounter-stats";
                 stats.textContent = "LVL " + encounter.level + " · HP " + encounter.max_health +
                     " · ATK " + encounter.attack_power + " · DEF " + encounter.defense;
                 card.appendChild(stats);
+
+                const fightForm = document.createElement("form");
+                fightForm.className = "gm-encounter-action";
+                fightForm.method = "POST";
+                fightForm.action = window.GAME_MASTER_CONFIG.battleUrl;
+                const encounterInput = document.createElement("input");
+                encounterInput.type = "hidden";
+                encounterInput.name = "encounter_id";
+                encounterInput.value = encounter.id;
+                const fightButton = document.createElement("button");
+                fightButton.type = "submit";
+                fightButton.className = "gm-encounter-fight";
+                fightButton.textContent = encounter.status === "defeated" ? "Defeated" :
+                    (encounter.status === "locked" ? "Locked" : "Fight");
+                fightButton.disabled = encounter.status !== "available";
+                fightForm.append(encounterInput, fightButton);
+                card.appendChild(fightForm);
+            } else if (encounter.type === "npc" && encounter.dialogue) {
+                const talkButton = document.createElement("button");
+                talkButton.type = "button";
+                talkButton.className = "gm-encounter-talk";
+                talkButton.textContent = "Talk";
+                const dialogue = document.createElement("blockquote");
+                dialogue.className = "gm-encounter-dialogue";
+                dialogue.hidden = true;
+                dialogue.textContent = "“" + encounter.dialogue + "”";
+                talkButton.addEventListener("click", () => {
+                    dialogue.hidden = !dialogue.hidden;
+                    talkButton.textContent = dialogue.hidden ? "Talk" : "Close conversation";
+                });
+                card.append(talkButton, dialogue);
             }
             encountersContainer.appendChild(card);
         });
