@@ -1791,3 +1791,14 @@ textarea {
 
 }
 
+
+
+/* Campaign panel embedded in the core RPG hub. */
+.campaign-rpg-card{margin-bottom:24px}
+.campaign-rpg-content{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.campaign-rpg-content h3{margin:8px 0;color:inherit}
+.campaign-rpg-content p,.campaign-rpg-card>p{max-width:650px;line-height:1.6}
+.campaign-rpg-location,.campaign-active-battle{font-size:13px;font-weight:600}
+.campaign-explore-button{max-width:330px;text-decoration:none;flex-shrink:0}
+.campaign-active-battle a{margin-left:6px}
+@media(max-width:650px){.campaign-rpg-content{align-items:stretch;flex-direction:column}.campaign-explore-button{max-width:none}}
