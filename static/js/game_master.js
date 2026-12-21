@@ -185,20 +185,74 @@
                     (encounter.status === "defeated" && !encounter.is_repeatable);
                 fightForm.append(encounterInput, fightButton);
                 card.appendChild(fightForm);
-            } else if (encounter.type === "npc" && encounter.dialogue) {
+            } else if (encounter.type === "npc") {
                 const talkButton = document.createElement("button");
                 talkButton.type = "button";
                 talkButton.className = "gm-encounter-talk";
-                talkButton.textContent = "Talk";
-                const dialogue = document.createElement("blockquote");
-                dialogue.className = "gm-encounter-dialogue";
-                dialogue.hidden = true;
-                dialogue.textContent = "“" + encounter.dialogue + "”";
+                talkButton.textContent = "Get advice";
+                const conversation = document.createElement("div");
+                conversation.className = "gm-npc-conversation";
+                conversation.hidden = true;
+                const advice = document.createElement("div");
+                advice.className = "gm-npc-advice";
+                advice.setAttribute("aria-live", "polite");
+                advice.textContent = "Ask " + encounter.name + " for practical advice related to your main goal.";
+                const questionForm = document.createElement("form");
+                questionForm.className = "gm-npc-question-form";
+                const question = document.createElement("input");
+                question.type = "text";
+                question.maxLength = 500;
+                question.placeholder = "Ask this NPC for advice...";
+                question.setAttribute("aria-label", "Ask " + encounter.name + " for advice");
+                const askButton = document.createElement("button");
+                askButton.type = "submit";
+                askButton.textContent = "Ask";
+                questionForm.append(question, askButton);
+                conversation.append(advice, questionForm);
+                let hasOpened = false;
+
+                async function requestAdvice(message) {
+                    askButton.disabled = true;
+                    talkButton.disabled = true;
+                    askButton.textContent = "Thinking...";
+                    advice.textContent = encounter.name + " is considering your goal and recent progress...";
+                    try {
+                        const response = await fetch(window.GAME_MASTER_CONFIG.npcInteractUrl, {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({encounter_id: encounter.id, message})
+                        });
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.error || "Could not reach this NPC.");
+                        const entry = document.createElement("p");
+                        entry.className = "gm-npc-advice-entry";
+                        entry.textContent = data.reply;
+                        advice.replaceChildren(entry);
+                    } catch (error) {
+                        advice.textContent = error.message;
+                    } finally {
+                        askButton.disabled = false;
+                        talkButton.disabled = false;
+                        askButton.textContent = "Ask";
+                    }
+                }
+
                 talkButton.addEventListener("click", () => {
-                    dialogue.hidden = !dialogue.hidden;
-                    talkButton.textContent = dialogue.hidden ? "Talk" : "Close conversation";
+                    conversation.hidden = !conversation.hidden;
+                    talkButton.textContent = conversation.hidden ? "Get advice" : "Close conversation";
+                    if (!conversation.hidden && !hasOpened) {
+                        hasOpened = true;
+                        requestAdvice("Give me one practical piece of advice that will help me make progress toward my main goal, based on what you know about my recent progress.");
+                    }
                 });
-                card.append(talkButton, dialogue);
+                questionForm.addEventListener("submit", event => {
+                    event.preventDefault();
+                    const message = question.value.trim();
+                    if (!message) return;
+                    question.value = "";
+                    requestAdvice(message);
+                });
+                card.append(talkButton, conversation);
             }
             encountersContainer.appendChild(card);
         });
