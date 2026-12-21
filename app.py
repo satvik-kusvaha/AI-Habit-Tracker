@@ -2879,7 +2879,11 @@ def game_master_npc_interact():
         {"role": "assistant", "content": reply}
     ])
     interaction_state["history"] = history[-12:]
-    interaction_state["interaction_count"] = int(interaction_state.get("interaction_count", 0) or 0) + 1
+    try:
+        previous_count = max(0, int(interaction_state.get("interaction_count", 0) or 0))
+    except (TypeError, ValueError):
+        previous_count = 0
+    interaction_state["interaction_count"] = previous_count + 1
     interaction_state["last_interaction_at"] = datetime.now(UTC).isoformat()
     encounter.interaction_data = json.dumps(interaction_state, ensure_ascii=False)
     db.session.commit()
@@ -3053,6 +3057,9 @@ def game_master_generate_encounters():
                 sprite_emoji=item["sprite_emoji"],
                 description=item["description"],
                 dialogue=item["dialogue"],
+                interaction_data=json.dumps({
+                    "personality": item.get("personality", "")
+                }, ensure_ascii=False),
                 is_combatant=item["is_combatant"],
                 level=item["level"],
                 max_health=item["max_health"],
