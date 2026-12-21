@@ -99,7 +99,7 @@
                             <p class="campaign-rpg-location">📍 Current location: {{ campaign_location.name }}</p>
                         {% endif %}
                     </div>
-                    <a class="rpg-action-button campaign-explore-button" href="{{ url_for('game_master') }}">
+                    <a class="rpg-action-button campaign-explore-button" href="{{ url_for('game_master_page') }}">
                         <span class="action-icon">🗺</span>
                         <span class="action-content">
                             <strong>Explore Campaign</strong>
@@ -109,7 +109,7 @@
                 </div>
             {% else %}
                 <p>Your campaign will appear here after you begin an adventure with the AI Game Master.</p>
-                <a class="rpg-action-button campaign-explore-button" href="{{ url_for('game_master') }}">
+                <a class="rpg-action-button campaign-explore-button" href="{{ url_for('game_master_page') }}">
                     <span class="action-icon">✦</span>
                     <span class="action-content">
                         <strong>Begin a Campaign</strong>
