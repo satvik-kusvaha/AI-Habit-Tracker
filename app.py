@@ -1200,7 +1200,9 @@ def rpg_battle():
 
         if encounter is None:
             return "Campaign encounter not found.", 404
-        if encounter.status != "available":
+        if encounter.status != "available" and not (
+            encounter.status == "defeated" and encounter.is_repeatable
+        ):
             return "This encounter is not currently available.", 409
         if not encounter.is_combatant:
             return "This NPC is not a combat encounter.", 400
@@ -1457,12 +1459,18 @@ def rpg_battle_turn():
         if state.status == "victory":
             if state.encounter_id:
                 encounter = db.session.get(GameMasterEncounter, state.encounter_id)
-                if encounter and encounter.status == "available":
-                    encounter.status = "defeated"
-                    encounter.defeated_at = datetime.now(UTC)
+                if encounter and (
+                    encounter.status == "available"
+                    or (encounter.status == "defeated" and encounter.is_repeatable)
+                ):
+                    # Repeatable enemies and mini-bosses remain defeated for
+                    # chapter progression, but can be challenged again.
+                    if encounter.status == "available":
+                        encounter.status = "defeated"
+                        encounter.defeated_at = datetime.now(UTC)
                     rewards = award_campaign_encounter_rewards(encounter, player)
                     campaign = db.session.get(GameMasterCampaign, state.campaign_id)
-                    if campaign:
+                    if campaign and encounter.status == "defeated":
                         refresh_campaign_encounter_progress(campaign)
                         try_advance_campaign_chapter(campaign)
                 else:
@@ -2801,7 +2809,8 @@ def game_master_generate_encounters():
                 max_health=item["max_health"],
                 attack_power=item["attack_power"],
                 defense=item["defense"],
-                status=initial_status
+                status=initial_status,
+                is_repeatable=item["encounter_type"] in {"enemy", "miniboss"}
             )
             encounters.append(encounter)
 
