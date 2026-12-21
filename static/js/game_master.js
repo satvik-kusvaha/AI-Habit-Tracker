@@ -196,7 +196,7 @@
                 const advice = document.createElement("div");
                 advice.className = "gm-npc-advice";
                 advice.setAttribute("aria-live", "polite");
-                advice.textContent = "Ask " + encounter.name + " for practical advice related to your main goal.";
+                advice.textContent = encounter.name + " can offer goal-focused advice and react to developments across your campaign.";
                 const questionForm = document.createElement("form");
                 questionForm.className = "gm-npc-question-form";
                 const question = document.createElement("input");
@@ -216,7 +216,7 @@
                     askButton.disabled = true;
                     talkButton.disabled = true;
                     askButton.textContent = "Thinking...";
-                    advice.textContent = encounter.name + " is considering your goal and recent progress...";
+                    advice.textContent = encounter.name + " is considering your goal, recent progress, and campaign events...";
                     try {
                         const response = await fetch(window.GAME_MASTER_CONFIG.npcInteractUrl, {
                             method: "POST",
