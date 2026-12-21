@@ -410,6 +410,15 @@
                     if (data.status === "victory") {
                         combatStatus.textContent = "VICTORY!";
                         addLog("You defeated the enemy!");
+                        if (Array.isArray(data.rewards)) {
+                            data.rewards.forEach(reward => {
+                                if (reward.type === "gold") {
+                                    addLog("Gold earned: " + reward.amount);
+                                } else if (reward.name) {
+                                    addLog("Item obtained: " + reward.name);
+                                }
+                            });
+                        }
                     } else {
                         combatStatus.textContent = "DEFEAT!";
                         addLog("You have been defeated.");
