@@ -2832,26 +2832,81 @@ def game_master_npc_interact():
         productivity=productivity
     )
 
-    completed_campaign_quests = (
-        db.session.query(Quest.task_title)
+    # Build a factual campaign event feed. Each NPC tracks which events it
+    # has already acknowledged, so old news is not repeatedly presented as new.
+    world_events = []
+
+    quest_event_rows = (
+        db.session.query(QuestCompletion, Quest.task_title)
+        .join(Quest, Quest.id == QuestCompletion.quest_id)
         .join(GameMasterCampaignQuest, GameMasterCampaignQuest.quest_id == Quest.id)
-        .join(QuestCompletion, QuestCompletion.quest_id == Quest.id)
         .filter(
             GameMasterCampaignQuest.campaign_id == campaign.id,
             GameMasterCampaignQuest.user_id == current_user.id,
             QuestCompletion.user_id == current_user.id
-        ).distinct().all()
+        )
+        .order_by(QuestCompletion.completed_at.desc(), QuestCompletion.id.desc())
+        .limit(20)
+        .all()
     )
-    defeated_encounters = GameMasterEncounter.query.filter_by(
-        campaign_id=campaign.id,
-        chapter_number=campaign.current_chapter,
-        status="defeated"
-    ).all()
+    for completion, task_title in quest_event_rows:
+        world_events.append({
+            "key": f"quest_completion:{completion.id}",
+            "type": "real_world_quest_completed",
+            "description": f"The player completed the campaign quest: {task_title}.",
+            "date": completion.completed_at.isoformat() if completion.completed_at else None,
+            "chapter": None
+        })
+
+    defeated_encounters = (
+        GameMasterEncounter.query
+        .filter_by(campaign_id=campaign.id, status="defeated")
+        .order_by(GameMasterEncounter.defeated_at.desc(), GameMasterEncounter.updated_at.desc())
+        .limit(20)
+        .all()
+    )
+    for defeated in defeated_encounters:
+        place_name = defeated.location.name if defeated.location else "an unknown location"
+        world_events.append({
+            "key": f"encounter_defeated:{defeated.id}",
+            "type": "campaign_encounter_defeated",
+            "description": (
+                f"The player defeated {defeated.name} ({defeated.encounter_type}) "
+                f"in {place_name}."
+            ),
+            "date": defeated.defeated_at.isoformat() if defeated.defeated_at else None,
+            "chapter": defeated.chapter_number
+        })
+
+    world_events.sort(key=lambda item: item.get("date") or "", reverse=True)
+    seen_event_keys = interaction_state.get("seen_event_keys", [])
+    if not isinstance(seen_event_keys, list):
+        seen_event_keys = []
+    seen_event_keys = {str(key) for key in seen_event_keys}
+    new_world_events = [
+        event for event in world_events
+        if event["key"] not in seen_event_keys
+    ][:10]
+
+    world_state = GameMasterWorldState.query.filter_by(campaign_id=campaign.id).first()
+    current_location = None
+    if world_state and world_state.current_location_id:
+        current_location = GameMasterLocation.query.filter_by(
+            id=world_state.current_location_id,
+            campaign_id=campaign.id
+        ).first()
+
     campaign_context = {
         "chapter": campaign.current_chapter,
         "chapter_summary": campaign.summary or "",
         "story_premise": campaign.story_premise or "",
-        "completed_campaign_quests": [row[0] for row in completed_campaign_quests],
+        "current_location": {
+            "name": current_location.name,
+            "description": current_location.description,
+            "location_type": current_location.location_type
+        } if current_location else None,
+        "world_summary": world_state.world_summary if world_state else "",
+        "active_campaign_quests": [quest.task_title for quest in active_quests],
         "defeated_encounters": [item.name for item in defeated_encounters]
     }
     player_goal = campaign.summary or campaign.story_premise or ""
@@ -2864,6 +2919,7 @@ def game_master_npc_interact():
             player_goal=player_goal,
             player_context=player_context,
             campaign_context=campaign_context,
+            world_events=new_world_events,
             conversation_history=history,
             player_message=message
         )
@@ -2879,6 +2935,10 @@ def game_master_npc_interact():
         {"role": "assistant", "content": reply}
     ])
     interaction_state["history"] = history[-12:]
+    # Mark only events actually supplied to this successful NPC response.
+    interaction_state["seen_event_keys"] = list(
+        dict.fromkeys(list(seen_event_keys) + [event["key"] for event in new_world_events])
+    )[-100:]
     try:
         previous_count = max(0, int(interaction_state.get("interaction_count", 0) or 0))
     except (TypeError, ValueError):
