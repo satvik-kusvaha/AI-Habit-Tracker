@@ -400,6 +400,7 @@ Return ONLY valid JSON in this exact shape:
     "npc_disposition":"friendly|hostile|neutral|null",
     "sprite_emoji":"one emoji",
     "description":"Short setting-appropriate description",
+    "personality":"Distinct personality traits and speaking style for this NPC",
     "dialogue":"Optional short dialogue or null",
     "is_combatant":true,
     "level":1,
@@ -416,7 +417,7 @@ Rules:
 - Use sensible, balanced, positive integer combat stats. Regular enemies should be weaker than minibosses, and minibosses weaker than chapter bosses.
 - Use sprite_emoji as a single suitable emoji, not an image URL.
 - Give each encounter a unique stable encounter_key using lowercase letters, numbers, and underscores.
-- Keep descriptions and dialogue concise. Do not include graphic violence, sexual content, or frightening detail.
+- Give every NPC a distinct, concise personality and speaking style. Keep descriptions and dialogue concise. Do not include graphic violence, sexual content, or frightening detail.
 - Do not include real-world tasks, rewards, gold, equipment, or claims that game state has changed.
 - Mark the mini-boss as encounter_type="miniboss" and the chapter boss as encounter_type="boss".
 - Do not include Markdown fences or text outside the JSON.
@@ -537,6 +538,10 @@ Rules:
             "npc_disposition": disposition,
             "sprite_emoji": emoji.strip()[:32],
             "description": description.strip()[:1200],
+            "personality": (
+                item.get("personality", "").strip()[:500]
+                if isinstance(item.get("personality"), str) else ""
+            ),
             "dialogue": dialogue.strip()[:1000] if dialogue else None,
             "is_combatant": is_combatant,
             **stats
