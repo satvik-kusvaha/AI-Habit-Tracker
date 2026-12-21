@@ -83,6 +83,47 @@
         </section>
 
 
+        <!-- CAMPAIGN INTEGRATION -->
+        <section class="rpg-card campaign-rpg-card">
+            <div class="card-title">
+                <span>✦</span>
+                <h2>Your Campaign</h2>
+            </div>
+            {% if campaign %}
+                <div class="campaign-rpg-content">
+                    <div>
+                        <span class="rpg-label">CHAPTER {{ campaign.current_chapter }}</span>
+                        <h3>{{ campaign.title }}</h3>
+                        <p>{{ campaign.story_premise or campaign.summary or "Your adventure is underway." }}</p>
+                        {% if campaign_location %}
+                            <p class="campaign-rpg-location">📍 Current location: {{ campaign_location.name }}</p>
+                        {% endif %}
+                    </div>
+                    <a class="rpg-action-button campaign-explore-button" href="{{ url_for('game_master') }}">
+                        <span class="action-icon">🗺</span>
+                        <span class="action-content">
+                            <strong>Explore Campaign</strong>
+                            <small>Meet characters, discover encounters, and advance the story</small>
+                        </span>
+                    </a>
+                </div>
+            {% else %}
+                <p>Your campaign will appear here after you begin an adventure with the AI Game Master.</p>
+                <a class="rpg-action-button campaign-explore-button" href="{{ url_for('game_master') }}">
+                    <span class="action-icon">✦</span>
+                    <span class="action-content">
+                        <strong>Begin a Campaign</strong>
+                        <small>Turn your real-world goals into an RPG adventure</small>
+                    </span>
+                </a>
+            {% endif %}
+            {% if active_battle %}
+                <p class="campaign-active-battle">A battle is currently in progress: {{ active_battle.enemy_name }}.
+                    <a href="{{ url_for('rpg_battle_page') }}">Resume battle</a>
+                </p>
+            {% endif %}
+        </section>
+
         <!-- ACTIONS -->
         <section class="rpg-actions">
 
