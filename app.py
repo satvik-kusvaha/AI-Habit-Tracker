@@ -2858,6 +2858,25 @@ def game_master_npc_interact():
             "chapter": None
         })
 
+    chapter_rows = (
+        GameMasterChapter.query
+        .filter_by(campaign_id=campaign.id)
+        .order_by(GameMasterChapter.chapter_number.asc())
+        .all()
+    )
+    for chapter in chapter_rows:
+        if chapter.chapter_number > 1:
+            world_events.append({
+                "key": f"chapter_unlocked:{chapter.chapter_number}",
+                "type": "campaign_chapter_unlocked",
+                "description": (
+                    f"Chapter {chapter.chapter_number} of the campaign has begun. "
+                    f"New story developments: {chapter.story_summary[:500]}"
+                ),
+                "date": chapter.created_at.isoformat() if chapter.created_at else None,
+                "chapter": chapter.chapter_number
+            })
+
     defeated_encounters = (
         GameMasterEncounter.query
         .filter_by(campaign_id=campaign.id, status="defeated")
@@ -2896,6 +2915,17 @@ def game_master_npc_interact():
             campaign_id=campaign.id
         ).first()
 
+    campaign_active_quest_rows = (
+        db.session.query(Quest.task_title)
+        .join(GameMasterCampaignQuest, GameMasterCampaignQuest.quest_id == Quest.id)
+        .filter(
+            GameMasterCampaignQuest.campaign_id == campaign.id,
+            GameMasterCampaignQuest.user_id == current_user.id,
+            Quest.user_id == current_user.id,
+            Quest.is_completed.is_(False)
+        )
+        .all()
+    )
     campaign_context = {
         "chapter": campaign.current_chapter,
         "chapter_summary": campaign.summary or "",
@@ -2906,7 +2936,7 @@ def game_master_npc_interact():
             "location_type": current_location.location_type
         } if current_location else None,
         "world_summary": world_state.world_summary if world_state else "",
-        "active_campaign_quests": [quest.task_title for quest in active_quests],
+        "active_campaign_quests": [row[0] for row in campaign_active_quest_rows],
         "defeated_encounters": [item.name for item in defeated_encounters]
     }
     player_goal = campaign.summary or campaign.story_premise or ""
