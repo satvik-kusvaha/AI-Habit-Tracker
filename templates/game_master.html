@@ -163,6 +163,7 @@
         objectivesUrl: {{ url_for('game_master_objectives') | tojson }},
         encountersUrl: {{ url_for('game_master_encounters') | tojson }},
         generateEncountersUrl: {{ url_for('game_master_generate_encounters') | tojson }},
+        npcInteractUrl: {{ url_for('game_master_npc_interact') | tojson }},
         battleUrl: {{ url_for('rpg_battle') | tojson }},
         campaignId: {{ campaign.id if campaign else 'null' }}
     };
