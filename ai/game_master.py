@@ -177,7 +177,7 @@ Return only the NPC's response, without quotation marks or a speaker label."""
                 part_text = part.get("text")
                 if isinstance(part_text, str) and part_text.strip():
                     text_parts.append(part_text.strip())
-        content = "\\n".join(text_parts)
+        content = "\n".join(text_parts)
 
     if isinstance(content, str) and content.strip():
         return content.strip()
