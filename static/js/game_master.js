@@ -178,9 +178,11 @@
                 const fightButton = document.createElement("button");
                 fightButton.type = "submit";
                 fightButton.className = "gm-encounter-fight";
-                fightButton.textContent = encounter.status === "defeated" ? "Defeated" :
-                    (encounter.status === "locked" ? "Locked" : "Fight");
-                fightButton.disabled = encounter.status !== "available";
+                const canReplay = encounter.is_repeatable && encounter.status === "defeated";
+                fightButton.textContent = encounter.status === "locked" ? "Locked" :
+                    (canReplay ? "Fight Again" : (encounter.status === "defeated" ? "Defeated" : "Fight"));
+                fightButton.disabled = encounter.status === "locked" ||
+                    (encounter.status === "defeated" && !encounter.is_repeatable);
                 fightForm.append(encounterInput, fightButton);
                 card.appendChild(fightForm);
             } else if (encounter.type === "npc" && encounter.dialogue) {
