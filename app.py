@@ -1301,7 +1301,7 @@ def award_campaign_encounter_rewards(encounter, player):
     drops = GameMasterEncounterDrop.query.filter_by(encounter_id=encounter.id).all()
     if not drops:
         # Backfill encounters created before loot tables were introduced.
-        scale = max(1, encounter.level)
+        scale = max(1, encounter.level or 1)
         if encounter.encounter_type == "miniboss":
             scale *= 2
         elif encounter.encounter_type == "boss":
@@ -1320,16 +1320,22 @@ def award_campaign_encounter_rewards(encounter, player):
                 encounter_id=encounter.id,
                 drop_type="weapon",
                 weapon_id=random.choice(weapons).id,
-                drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35
+                drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35,
+                min_quantity=1,
+                max_quantity=1
             ))
         if armors and encounter.encounter_type in {"enemy", "miniboss", "boss"}:
             drops.append(GameMasterEncounterDrop(
                 encounter_id=encounter.id,
                 drop_type="armor",
                 armor_id=random.choice(armors).id,
-                drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35
+                drop_chance=0.15 if encounter.encounter_type == "enemy" else 0.35,
+                min_quantity=1,
+                max_quantity=1
             ))
         db.session.add_all(drops)
+        # Apply SQLAlchemy column defaults before reading newly-created rows.
+        db.session.flush()
 
     awarded = []
 
@@ -1337,12 +1343,16 @@ def award_campaign_encounter_rewards(encounter, player):
     # no optional drop table exists yet.
     gold_awarded = 0
     for drop in drops:
-        if random.random() > max(0.0, min(1.0, drop.drop_chance)):
+        drop_chance = drop.drop_chance if drop.drop_chance is not None else 1.0
+        if random.random() > max(0.0, min(1.0, drop_chance)):
             continue
-        quantity = random.randint(
-            max(0, drop.min_quantity),
-            max(drop.min_quantity, drop.max_quantity)
-        )
+
+        min_quantity = drop.min_quantity if drop.min_quantity is not None else 1
+        max_quantity = drop.max_quantity if drop.max_quantity is not None else min_quantity
+        min_quantity = max(0, min_quantity)
+        max_quantity = max(min_quantity, max_quantity)
+        quantity = random.randint(min_quantity, max_quantity)
+
         if drop.drop_type == "gold":
             gold_awarded += quantity
         elif drop.drop_type == "weapon" and drop.weapon_id:
@@ -1355,7 +1365,7 @@ def award_campaign_encounter_rewards(encounter, player):
                 awarded.append({"type": "armor", "name": drop.armor.name})
 
     if not any(drop.drop_type == "gold" for drop in drops):
-        gold_awarded = random.randint(10, 20) * max(1, encounter.level)
+        gold_awarded = random.randint(10, 20) * max(1, encounter.level or 1)
     player.gold += gold_awarded
     awarded.insert(0, {"type": "gold", "amount": gold_awarded})
     return awarded
