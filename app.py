@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 import json
 from flask_apscheduler import APScheduler
 from ai.context_builder import build_player_context
-from ai.game_master import generate_game_master_response, generate_campaign_setup, generate_campaign_quests, generate_campaign_chapter, generate_campaign_encounters
+from ai.game_master import generate_game_master_response, generate_campaign_setup, generate_campaign_quests, generate_campaign_chapter, generate_campaign_encounters, generate_npc_advice
 
 load_dotenv()
 sys.stdout.reconfigure(encoding="utf-8")
@@ -2735,6 +2735,160 @@ def game_master_encounters():
             "max_health": e.max_health, "attack_power": e.attack_power,
             "defense": e.defense, "status": e.status
         } for e in encounters]
+    })
+
+
+
+
+@app.route("/game-master/npc-interact", methods=["POST"])
+@login_required
+def game_master_npc_interact():
+    """Generate and persist practical goal advice from a campaign NPC."""
+    data = request.get_json(silent=True) or {}
+    encounter_id = data.get("encounter_id")
+    message = data.get("message", "Give me one practical piece of advice that will help me make progress toward my main goal.")
+
+    if isinstance(encounter_id, bool):
+        return jsonify({"error": "A valid NPC is required."}), 400
+    try:
+        encounter_id = int(encounter_id)
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid NPC is required."}), 400
+    if not isinstance(message, str) or not message.strip():
+        return jsonify({"error": "Enter a question or request for advice."}), 400
+    message = message.strip()
+    if len(message) > 500:
+        return jsonify({"error": "Please keep your message under 500 characters."}), 400
+
+    campaign = (
+        GameMasterCampaign.query
+        .filter_by(user_id=current_user.id, is_active=True)
+        .order_by(GameMasterCampaign.updated_at.desc())
+        .first()
+    )
+    if campaign is None:
+        return jsonify({"error": "No active campaign was found."}), 404
+
+    encounter = GameMasterEncounter.query.filter_by(
+        id=encounter_id,
+        campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter,
+        encounter_type="npc"
+    ).first()
+    if encounter is None:
+        return jsonify({"error": "That NPC is not part of your current chapter."}), 404
+    if encounter.is_combatant or encounter.status == "locked":
+        return jsonify({"error": "This NPC is not currently available for conversation."}), 403
+
+    # interaction_data stores each NPC's own conversation history. This keeps
+    # character memory persistent without creating a second chat subsystem.
+    try:
+        interaction_state = json.loads(encounter.interaction_data or "{}")
+        if not isinstance(interaction_state, dict):
+            interaction_state = {}
+    except (TypeError, ValueError):
+        interaction_state = {}
+    history = interaction_state.get("history", [])
+    if not isinstance(history, list):
+        history = []
+    history = [
+        item for item in history
+        if isinstance(item, dict)
+        and item.get("role") in {"user", "assistant"}
+        and isinstance(item.get("content"), str)
+    ][-12:]
+
+    player = RPG_Player.query.filter_by(player_id=current_user.id).first()
+    if player is None:
+        return jsonify({"error": "Your RPG character could not be found."}), 404
+
+    active_quests = (
+        Quest.query.filter_by(user_id=current_user.id, status="Active", is_completed=False)
+        .order_by(Quest.due_date.asc()).limit(12).all()
+    )
+    recent_completions = (
+        QuestCompletion.query.filter_by(user_id=current_user.id)
+        .order_by(QuestCompletion.completed_at.desc()).limit(10).all()
+    )
+    recent_failures = (
+        QuestFails.query.filter_by(user_id=current_user.id)
+        .order_by(QuestFails.failed_at.desc()).limit(5).all()
+    )
+    equipped_weapon = WeaponInventory.query.filter_by(player_id=player.id, equipped=True).first()
+    equipped_armor = ArmorInventory.query.filter_by(player_id=player.id, equipped=True).first()
+    try:
+        productivity = analyze_productivity(current_user.id, days=14)
+    except Exception:
+        productivity = {}
+
+    player_context = build_player_context(
+        user=current_user,
+        player=player,
+        active_quests=active_quests,
+        recent_completions=recent_completions,
+        recent_failures=recent_failures,
+        equipped_weapon=equipped_weapon,
+        equipped_armor=equipped_armor,
+        productivity=productivity
+    )
+
+    completed_campaign_quests = (
+        db.session.query(Quest.task_title)
+        .join(GameMasterCampaignQuest, GameMasterCampaignQuest.quest_id == Quest.id)
+        .join(QuestCompletion, QuestCompletion.quest_id == Quest.id)
+        .filter(
+            GameMasterCampaignQuest.campaign_id == campaign.id,
+            GameMasterCampaignQuest.user_id == current_user.id,
+            QuestCompletion.user_id == current_user.id
+        ).distinct().all()
+    )
+    defeated_encounters = GameMasterEncounter.query.filter_by(
+        campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter,
+        status="defeated"
+    ).all()
+    campaign_context = {
+        "chapter": campaign.current_chapter,
+        "chapter_summary": campaign.summary or "",
+        "story_premise": campaign.story_premise or "",
+        "completed_campaign_quests": [row[0] for row in completed_campaign_quests],
+        "defeated_encounters": [item.name for item in defeated_encounters]
+    }
+    player_goal = campaign.summary or campaign.story_premise or ""
+
+    try:
+        reply = generate_npc_advice(
+            npc_name=encounter.name,
+            npc_description=encounter.description,
+            npc_personality=interaction_state.get("personality", ""),
+            player_goal=player_goal,
+            player_context=player_context,
+            campaign_context=campaign_context,
+            conversation_history=history,
+            player_message=message
+        )
+    except requests.RequestException:
+        app.logger.exception("NPC advice provider request failed")
+        return jsonify({"error": "The NPC could not respond right now. Please try again."}), 502
+    except Exception:
+        app.logger.exception("NPC advice generation failed")
+        return jsonify({"error": "Could not generate NPC advice right now."}), 500
+
+    history.extend([
+        {"role": "user", "content": message},
+        {"role": "assistant", "content": reply}
+    ])
+    interaction_state["history"] = history[-12:]
+    interaction_state["interaction_count"] = int(interaction_state.get("interaction_count", 0) or 0) + 1
+    interaction_state["last_interaction_at"] = datetime.now(UTC).isoformat()
+    encounter.interaction_data = json.dumps(interaction_state, ensure_ascii=False)
+    db.session.commit()
+
+    return jsonify({
+        "success": True,
+        "npc": encounter.name,
+        "reply": reply,
+        "interaction_count": interaction_state["interaction_count"]
     })
 
 
