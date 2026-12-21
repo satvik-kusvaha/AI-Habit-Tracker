@@ -132,3 +132,11 @@
 .gm-location-card.is-selectable:hover,.gm-location-card.is-selectable:focus-visible{border-color:#7196e8;outline:none}
 .gm-location-card.is-selected{border-color:#7196e8;background:#203454;box-shadow:inset 0 0 0 1px #7196e8}
 @media(max-width:650px){.gm-encounters-grid{grid-template-columns:1fr}.gm-encounters-heading{align-items:flex-start;flex-direction:column}.gm-encounters-heading button{width:100%}}
+
+
+/* Campaign encounters launch the existing RPG battle system. */
+.gm-encounter-action{margin-top:13px}
+.gm-encounter-fight,.gm-encounter-talk{border:0;border-radius:7px;padding:9px 13px;background:#5277c8;color:#fff;font-size:10px;font-weight:800;letter-spacing:.4px;cursor:pointer}
+.gm-encounter-fight:disabled{background:#344563;color:#aab6ca;cursor:not-allowed}
+.gm-encounter-talk{margin-top:12px;background:#344d75}
+.gm-encounter-dialogue[hidden]{display:none}
