@@ -2924,63 +2924,73 @@ def game_master_npc_interact():
                 "chapter": campaign.current_chapter
             })
 
-    # An NPC remembers the optional quest they personally offered. Acceptance
-    # and its eventual outcome are grounded in persisted quest records.
-    npc_opportunity = interaction_state.get("npc_opportunity")
-    if isinstance(npc_opportunity, dict) and npc_opportunity.get("status") == "accepted":
+    # NPC questline events are derived from persisted offers and quest records.
+    npc_questline = interaction_state.get("npc_questline")
+    npc_quest_entries = (
+        npc_questline.get("quests", [])
+        if isinstance(npc_questline, dict) and isinstance(npc_questline.get("quests"), list)
+        else []
+    )
+    # Include legacy single-offer records for existing campaigns.
+    if not npc_quest_entries:
+        legacy_offer = interaction_state.get("npc_opportunity")
+        if isinstance(legacy_offer, dict):
+            npc_quest_entries = [legacy_offer]
+    for quest_entry in npc_quest_entries:
+        if not isinstance(quest_entry, dict):
+            continue
         try:
-            npc_quest_id = int(npc_opportunity.get("quest_id"))
+            npc_quest_id = int(quest_entry.get("quest_id"))
         except (TypeError, ValueError):
             npc_quest_id = None
+        quest_details = quest_entry.get("quest") if isinstance(quest_entry.get("quest"), dict) else {}
+        quest_title = quest_details.get("title") or "an NPC quest"
+        stage = quest_entry.get("stage", 1)
+        if quest_entry.get("status") in {"offered", "accepted", "completed"}:
+            world_events.append({
+                "key": f"npc_quest_offered:{encounter.id}:{stage}",
+                "type": "npc_quest_offered",
+                "description": f"You offered the player stage {stage} of your questline: {quest_title}.",
+                "date": quest_entry.get("offered_at"),
+                "chapter": campaign.current_chapter
+            })
         if npc_quest_id is not None:
             offered_quest = Quest.query.filter_by(
                 id=npc_quest_id, user_id=current_user.id
             ).first()
-            if offered_quest is not None:
+            if offered_quest is None:
+                continue
+            world_events.append({
+                "key": f"npc_quest_accepted:{npc_quest_id}",
+                "type": "npc_quest_accepted",
+                "description": f"The player accepted stage {stage} of your questline: {offered_quest.task_title}.",
+                "date": offered_quest.created_at.isoformat() if offered_quest.created_at else None,
+                "chapter": campaign.current_chapter
+            })
+            completion = (
+                QuestCompletion.query.filter_by(user_id=current_user.id, quest_id=npc_quest_id)
+                .order_by(QuestCompletion.id.desc()).first()
+            )
+            failure = (
+                QuestFails.query.filter_by(user_id=current_user.id, quest_id=npc_quest_id)
+                .order_by(QuestFails.id.desc()).first()
+            )
+            if completion is not None:
                 world_events.append({
-                    "key": f"npc_quest_accepted:{npc_quest_id}",
-                    "type": "npc_quest_accepted",
-                    "description": (
-                        f"The player accepted the optional quest offered by {encounter.name}: "
-                        f"{offered_quest.task_title}."
-                    ),
-                    "date": offered_quest.created_at.isoformat() if offered_quest.created_at else None,
+                    "key": f"npc_quest_completed:{npc_quest_id}:{completion.id}",
+                    "type": "npc_quest_completed",
+                    "description": f"The player completed stage {stage} of your questline: {offered_quest.task_title}. This completion is verified.",
+                    "date": completion.completed_at.isoformat() if completion.completed_at else None,
                     "chapter": campaign.current_chapter
                 })
-                completion = (
-                    QuestCompletion.query
-                    .filter_by(user_id=current_user.id, quest_id=npc_quest_id)
-                    .order_by(QuestCompletion.id.desc())
-                    .first()
-                )
-                failure = (
-                    QuestFails.query
-                    .filter_by(user_id=current_user.id, quest_id=npc_quest_id)
-                    .order_by(QuestFails.id.desc())
-                    .first()
-                )
-                if completion is not None:
-                    world_events.append({
-                        "key": f"npc_quest_completed:{npc_quest_id}:{completion.id}",
-                        "type": "npc_quest_completed",
-                        "description": (
-                            f"The player completed the quest you offered: "
-                            f"{offered_quest.task_title}. This completion is verified."
-                        ),
-                        "date": completion.completed_at.isoformat() if completion.completed_at else None,
-                        "chapter": campaign.current_chapter
-                    })
-                elif failure is not None:
-                    world_events.append({
-                        "key": f"npc_quest_failed:{npc_quest_id}:{failure.id}",
-                        "type": "npc_quest_failed",
-                        "description": (
-                            f"The player did not complete the quest you offered by its due date: "
-                            f"{offered_quest.task_title}. Respond supportively and help them adjust."
-                        ),
-                        "date": failure.failed_at.isoformat() if failure.failed_at else None,
-                        "chapter": campaign.current_chapter
-                    })
+            elif failure is not None:
+                world_events.append({
+                    "key": f"npc_quest_failed:{npc_quest_id}:{failure.id}",
+                    "type": "npc_quest_failed",
+                    "description": f"The player did not complete stage {stage} of your questline by its due date: {offered_quest.task_title}. Respond supportively and help them adjust.",
+                    "date": failure.failed_at.isoformat() if failure.failed_at else None,
+                    "chapter": campaign.current_chapter
+                })
 
     world_events.sort(key=lambda item: item.get("date") or "", reverse=True)
     seen_event_keys = interaction_state.get("seen_event_keys", [])
@@ -3564,13 +3574,26 @@ def game_master_accept_quest():
         user_id=current_user.id
     ))
     if npc_encounter is not None and npc_state is not None:
-        npc_state["npc_opportunity"]["status"] = "accepted"
-        npc_state["npc_opportunity"]["quest_id"] = new_quest.id
-        npc_encounter.interaction_data = json.dumps(npc_state, ensure_ascii=False)
+        active_offer = npc_state.get("npc_opportunity")
+        if isinstance(active_offer, dict):
+            active_offer["status"] = "accepted"
+            active_offer["quest_id"] = new_quest.id
+            active_offer["accepted_at"] = datetime.now(UTC).isoformat()
+            questline = npc_state.get("npc_questline")
+            if isinstance(questline, dict) and isinstance(questline.get("quests"), list):
+                for entry in questline["quests"]:
+                    if isinstance(entry, dict) and entry.get("stage") == active_offer.get("stage"):
+                        entry.update(active_offer)
+                        break
+            npc_encounter.interaction_data = json.dumps(npc_state, ensure_ascii=False)
     db.session.commit()
     return jsonify({
         "success": True,
         "quest_id": new_quest.id,
+        "npc_questline_stage": (
+            npc_state.get("npc_opportunity", {}).get("stage")
+            if npc_encounter is not None and isinstance(npc_state, dict) else None
+        ),
         "message": "Quest added to your dashboard and linked to this campaign."
     })
 
@@ -3580,7 +3603,7 @@ def game_master_accept_quest():
 @app.route("/game-master/npc-opportunity", methods=["POST"])
 @login_required
 def game_master_npc_opportunity():
-    """Create or return one optional real-world quest offered by a trusted NPC."""
+    """Offer the next step in a persistent, three-stage NPC questline."""
     data = request.get_json(silent=True) or {}
     try:
         encounter_id = int(data.get("encounter_id"))
@@ -3609,19 +3632,94 @@ def game_master_npc_opportunity():
         score = max(0, min(10, int(state.get("relationship_score", 0) or 0)))
     except (TypeError, ValueError):
         score = 0
-    if score < 3:
-        return jsonify({"error": "Reach Trusted status with this NPC to unlock an opportunity."}), 403
 
-    existing_offer = state.get("npc_opportunity")
-    if isinstance(existing_offer, dict):
-        if existing_offer.get("status") == "offered":
-            return jsonify({"success": True, "opportunity": existing_offer.get("quest"), "already_offered": True})
-        if existing_offer.get("status") == "accepted":
-            return jsonify({"success": True, "accepted": True, "quest_id": existing_offer.get("quest_id")})
+    # Migrate the original single-opportunity format without losing existing offers.
+    questline = state.get("npc_questline")
+    if not isinstance(questline, dict):
+        questline = {"quests": []}
+    quest_history = questline.get("quests")
+    if not isinstance(quest_history, list):
+        quest_history = []
+    legacy_offer = state.get("npc_opportunity")
+    if isinstance(legacy_offer, dict) and not quest_history:
+        legacy_entry = {
+            "stage": 1,
+            "status": legacy_offer.get("status", "offered"),
+            "quest": legacy_offer.get("quest"),
+            "quest_id": legacy_offer.get("quest_id"),
+            "offered_at": legacy_offer.get("offered_at")
+        }
+        if isinstance(legacy_entry["quest"], dict):
+            quest_history.append(legacy_entry)
+    quest_history = [
+        item for item in quest_history
+        if isinstance(item, dict) and isinstance(item.get("stage"), int)
+    ]
+    completed_stages = 0
+    pending_entry = None
+    for item in quest_history:
+        quest_id = item.get("quest_id")
+        if item.get("status") == "offered":
+            pending_entry = item
+            continue
+        if item.get("status") == "accepted" and quest_id:
+            completed = QuestCompletion.query.filter_by(
+                user_id=current_user.id, quest_id=quest_id
+            ).first()
+            if completed:
+                item["status"] = "completed"
+                item["completed_at"] = (
+                    completed.completed_at.isoformat() if completed.completed_at else None
+                )
+            else:
+                pending_entry = item
+        if item.get("status") == "completed":
+            completed_stages += 1
+
+    next_stage = completed_stages + 1
+    if next_stage > 3:
+        questline["quests"] = quest_history
+        questline["completed"] = True
+        state["npc_questline"] = questline
+        npc.interaction_data = json.dumps(state, ensure_ascii=False)
+        db.session.commit()
+        return jsonify({
+            "success": True, "completed": True, "completed_stages": 3,
+            "message": "You have completed this NPC's questline."
+        })
+
+    required_relationship = {1: 3, 2: 5, 3: 7}[next_stage]
+    if score < required_relationship:
+        return jsonify({
+            "error": f"Reach relationship level {required_relationship}/10 to unlock stage {next_stage}."
+        }), 403
+
+    if pending_entry:
+        if pending_entry.get("status") == "offered":
+            state["npc_questline"] = {"quests": quest_history}
+            state["npc_opportunity"] = pending_entry
+            npc.interaction_data = json.dumps(state, ensure_ascii=False)
+            db.session.commit()
+            return jsonify({
+                "success": True, "opportunity": pending_entry.get("quest"),
+                "already_offered": True, "stage": pending_entry.get("stage"),
+                "completed_stages": completed_stages
+            })
+        if pending_entry.get("status") == "accepted":
+            return jsonify({
+                "success": True, "accepted": True,
+                "quest_id": pending_entry.get("quest_id"),
+                "stage": pending_entry.get("stage"),
+                "completed_stages": completed_stages
+            })
 
     active_quests = Quest.query.filter_by(
         user_id=current_user.id, status="Active", is_completed=False
     ).order_by(Quest.due_date.asc()).limit(15).all()
+    previous_titles = [
+        item.get("quest", {}).get("title")
+        for item in quest_history if isinstance(item.get("quest"), dict)
+    ]
     player_context = {
         "today": date.today().isoformat(),
         "active_quests": [{
@@ -3632,31 +3730,48 @@ def game_master_npc_opportunity():
         "active_quest_count": len(active_quests),
         "offering_npc": npc.name,
         "npc_personality": state.get("personality", ""),
-        "relationship_level": "trusted" if score < 6 else "mentor"
+        "relationship_level": "trusted" if score < 6 else "mentor",
+        "npc_questline_stage": next_stage,
+        "previous_npc_quests": previous_titles
     }
     objective = campaign.summary or campaign.story_premise or "Make steady progress toward the player's stated goal."
     tailored_objective = (
-        objective + "\n\nCreate these side quests as if they are being offered by "
-        + npc.name + ", whose personality is: " + str(state.get("personality", ""))[:500]
-        + ". Make the first suggestion especially fitting for this NPC. Keep it optional, "
-        "safe, age-appropriate, practical, and achievable."
+        objective + "\n\nCreate the next step (stage " + str(next_stage) +
+        " of a three-stage optional questline) as if offered by " + npc.name +
+        ", whose personality is: " + str(state.get("personality", ""))[:500] +
+        ". Build naturally on these previous NPC quests: " +
+        json.dumps(previous_titles, ensure_ascii=False) +
+        ". Make this stage slightly more developed but still achievable. Keep it optional, "
+        "safe, age-appropriate, practical, and distinct from active quests."
     )
     try:
         suggestions = generate_campaign_quests(tailored_objective, player_context)
+        if not suggestions or not isinstance(suggestions[0], dict):
+            raise RuntimeError("No valid NPC quest suggestion was generated.")
         opportunity = dict(suggestions[0])
         opportunity["npc_encounter_id"] = npc.id
-        state["npc_opportunity"] = {
-            "status": "offered", "quest": opportunity,
-            "offered_at": datetime.now(UTC).isoformat()
+        opportunity["npc_questline_stage"] = next_stage
+        entry = {
+            "stage": next_stage, "status": "offered",
+            "quest": opportunity, "offered_at": datetime.now(UTC).isoformat()
         }
+        quest_history.append(entry)
+        questline["quests"] = quest_history
+        state["npc_questline"] = questline
+        state["npc_opportunity"] = entry
         npc.interaction_data = json.dumps(state, ensure_ascii=False)
         db.session.commit()
     except Exception:
         db.session.rollback()
-        app.logger.exception("Could not generate NPC opportunity")
+        app.logger.exception("Could not generate NPC questline opportunity")
         return jsonify({"error": "This NPC could not prepare an opportunity right now. Please try again."}), 503
 
-    return jsonify({"success": True, "opportunity": opportunity, "already_offered": False})
+    return jsonify({
+        "success": True, "opportunity": opportunity,
+        "already_offered": False, "stage": next_stage,
+        "completed_stages": completed_stages
+    })
+
 
 @app.cli.command("init-game-master-db")
 def init_game_master_db():
