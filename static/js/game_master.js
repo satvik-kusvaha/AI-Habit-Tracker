@@ -241,8 +241,11 @@
                     }
                 }
 
-                function renderOpportunity(quest) {
+                function renderOpportunity(quest, completedStages = 0) {
                     opportunityPanel.replaceChildren();
+                    const progress = document.createElement("p");
+                    progress.className = "gm-npc-opportunity-progress";
+                    progress.textContent = Math.min(3, Math.max(0, Number(completedStages) || 0)) + " / 3 stages completed";
                     const title = document.createElement("strong");
                     title.textContent = quest.title;
                     const description = document.createElement("p");
@@ -274,7 +277,7 @@
                             opportunityPanel.appendChild(errorText);
                         }
                     });
-                    opportunityPanel.append(title, description, details, accept);
+                    opportunityPanel.append(progress, title, description, details, accept);
                     opportunityPanel.hidden = false;
                 }
 
@@ -301,7 +304,7 @@
                             opportunityButton.textContent = "Quest in progress";
                             opportunityButton.disabled = true;
                         } else {
-                            renderOpportunity(result.opportunity);
+                            renderOpportunity(result.opportunity, result.completed_stages || 0);
                             opportunityButton.textContent = "View NPC questline";
                         }
                     } catch (error) {
