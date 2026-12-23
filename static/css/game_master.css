@@ -155,3 +155,7 @@
 
 .gm-npc-player-entry{margin:0 0 9px;color:#9fb5dc;font-weight:700}
 .gm-npc-advice-entry{margin:0 0 10px}
+
+
+/* Persistent NPC relationship and familiarity indicator */
+.gm-npc-relationship{display:inline-flex;align-items:center;margin-bottom:10px;padding:6px 9px;border:1px solid #405982;border-radius:7px;background:#1b2d49;color:#c6d8f8;font-size:10px;font-weight:800;letter-spacing:.3px}
