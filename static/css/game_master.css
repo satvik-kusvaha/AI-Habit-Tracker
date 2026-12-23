@@ -170,3 +170,5 @@
 
 /* Compact context note for NPCs acknowledging campaign milestones. */
 .gm-npc-memory-note{margin:0 0 8px;padding:7px 9px;border-left:2px solid #7895c7;background:#1a2941;color:#a9c0e8;font-size:10px;line-height:1.45}
+
+.gm-npc-opportunity-progress{margin:0 0 8px;color:#9fb8e4;font-size:10px;font-weight:800;letter-spacing:.4px}
