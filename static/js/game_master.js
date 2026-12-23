@@ -302,7 +302,7 @@
                     } catch (error) {
                         opportunityButton.textContent = error.message;
                     } finally {
-                        opportunityButton.disabled = false;
+                        opportunityButton.disabled = Boolean(opportunityPanel.dataset.accepted);
                     }
                 });
 
