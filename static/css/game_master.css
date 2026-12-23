@@ -159,3 +159,11 @@
 
 /* Persistent NPC relationship and familiarity indicator */
 .gm-npc-relationship{display:inline-flex;align-items:center;margin-bottom:10px;padding:6px 9px;border:1px solid #405982;border-radius:7px;background:#1b2d49;color:#c6d8f8;font-size:10px;font-weight:800;letter-spacing:.3px}
+
+.gm-npc-opportunity-button{margin:8px 0;padding:8px 11px;border:1px solid #7c91bd;border-radius:7px;background:#243a5c;color:#eaf1ff;font-weight:700;cursor:pointer}
+.gm-npc-opportunity-button[hidden],.gm-npc-opportunity[hidden]{display:none}
+.gm-npc-opportunity{margin:8px 0 12px;padding:12px;border:1px solid #536c94;border-radius:9px;background:#14243c;color:#e8edf8}
+.gm-npc-opportunity strong{display:block;margin-bottom:6px;color:#fff}
+.gm-npc-opportunity p{margin:6px 0}
+.gm-npc-opportunity-details{color:#afc2e2;font-size:12px}
+.gm-npc-opportunity button{margin-top:8px;padding:7px 10px;border:0;border-radius:6px;background:#5277ad;color:white;font-weight:700;cursor:pointer}
