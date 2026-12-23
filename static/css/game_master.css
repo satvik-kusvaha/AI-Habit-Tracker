@@ -167,3 +167,6 @@
 .gm-npc-opportunity p{margin:6px 0}
 .gm-npc-opportunity-details{color:#afc2e2;font-size:12px}
 .gm-npc-opportunity button{margin-top:8px;padding:7px 10px;border:0;border-radius:6px;background:#5277ad;color:white;font-weight:700;cursor:pointer}
+
+/* Compact context note for NPCs acknowledging campaign milestones. */
+.gm-npc-memory-note{margin:0 0 8px;padding:7px 9px;border-left:2px solid #7895c7;background:#1a2941;color:#a9c0e8;font-size:10px;line-height:1.45}
