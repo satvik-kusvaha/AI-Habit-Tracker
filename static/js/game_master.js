@@ -193,6 +193,9 @@
                 const conversation = document.createElement("div");
                 conversation.className = "gm-npc-conversation";
                 conversation.hidden = true;
+                const relationship = document.createElement("div");
+                relationship.className = "gm-npc-relationship";
+                relationship.textContent = "Relationship: Stranger · 0/10";
                 const advice = document.createElement("div");
                 advice.className = "gm-npc-advice";
                 advice.setAttribute("aria-live", "polite");
@@ -208,11 +211,25 @@
                 askButton.type = "submit";
                 askButton.textContent = "Ask";
                 questionForm.append(question, askButton);
-                conversation.append(advice, questionForm);
+                conversation.append(relationship, advice, questionForm);
                 let hasOpened = false;
                 let hasReceivedAdvice = false;
 
-                async function requestAdvice(message, showQuestion = false) {
+                function renderRelationship(data) {
+                    const score = Number.isFinite(Number(data.relationship_score))
+                        ? Math.max(0, Math.min(10, Number(data.relationship_score))) : 0;
+                    const level = data.relationship_level || "stranger";
+                    const labels = {
+                        stranger: "Stranger",
+                        acquainted: "Acquainted",
+                        trusted: "Trusted",
+                        mentor: "Mentor"
+                    };
+                    relationship.textContent = "Relationship: " + (labels[level] || "Stranger") +
+                        " · " + score + "/10";
+                }
+
+                async function requestAdvice(message, showQuestion = false, isOpening = false) {
                     askButton.disabled = true;
                     talkButton.disabled = true;
                     askButton.textContent = "Thinking...";
@@ -221,10 +238,11 @@
                         const response = await fetch(window.GAME_MASTER_CONFIG.npcInteractUrl, {
                             method: "POST",
                             headers: {"Content-Type": "application/json"},
-                            body: JSON.stringify({encounter_id: encounter.id, message})
+                            body: JSON.stringify({encounter_id: encounter.id, message, is_opening: isOpening})
                         });
                         const data = await response.json();
                         if (!response.ok) throw new Error(data.error || "Could not reach this NPC.");
+                        renderRelationship(data);
                         if (showQuestion) {
                             const playerEntry = document.createElement("p");
                             playerEntry.className = "gm-npc-player-entry";
@@ -254,7 +272,7 @@
                     talkButton.textContent = conversation.hidden ? "Get advice" : "Close conversation";
                     if (!conversation.hidden && !hasOpened) {
                         hasOpened = true;
-                        requestAdvice("Give me one practical piece of advice that will help me make progress toward my main goal, based on what you know about my recent progress.");
+                        requestAdvice("Give me one practical piece of advice that will help me make progress toward my main goal, based on what you know about my recent progress.", false, true);
                     }
                 });
                 questionForm.addEventListener("submit", event => {
