@@ -2833,6 +2833,13 @@ def game_master_npc_interact():
         productivity=productivity
     )
 
+    try:
+        relationship_score_for_events = max(
+            0, min(10, int(interaction_state.get("relationship_score", 0) or 0))
+        )
+    except (TypeError, ValueError):
+        relationship_score_for_events = 0
+
     # Build a factual campaign event feed. Each NPC tracks which events it
     # has already acknowledged, so old news is not repeatedly presented as new.
     world_events = []
@@ -2897,6 +2904,83 @@ def game_master_npc_interact():
             "date": defeated.defeated_at.isoformat() if defeated.defeated_at else None,
             "chapter": defeated.chapter_number
         })
+
+    # Relationship milestones become one-time story events. The score is
+    # earned through deliberate conversations and is read from persisted state.
+    relationship_milestones = [
+        (3, "trusted", "Trusted"),
+        (6, "mentor", "Mentor")
+    ]
+    for milestone_score, milestone_key, milestone_label in relationship_milestones:
+        if relationship_score_for_events >= milestone_score:
+            world_events.append({
+                "key": f"relationship_milestone:{milestone_key}",
+                "type": "npc_relationship_milestone",
+                "description": (
+                    f"The player's relationship with {encounter.name} has reached "
+                    f"{milestone_label} status."
+                ),
+                "date": interaction_state.get("last_interaction_at"),
+                "chapter": campaign.current_chapter
+            })
+
+    # An NPC remembers the optional quest they personally offered. Acceptance
+    # and its eventual outcome are grounded in persisted quest records.
+    npc_opportunity = interaction_state.get("npc_opportunity")
+    if isinstance(npc_opportunity, dict) and npc_opportunity.get("status") == "accepted":
+        try:
+            npc_quest_id = int(npc_opportunity.get("quest_id"))
+        except (TypeError, ValueError):
+            npc_quest_id = None
+        if npc_quest_id is not None:
+            offered_quest = Quest.query.filter_by(
+                id=npc_quest_id, user_id=current_user.id
+            ).first()
+            if offered_quest is not None:
+                world_events.append({
+                    "key": f"npc_quest_accepted:{npc_quest_id}",
+                    "type": "npc_quest_accepted",
+                    "description": (
+                        f"The player accepted the optional quest offered by {encounter.name}: "
+                        f"{offered_quest.task_title}."
+                    ),
+                    "date": offered_quest.created_at.isoformat() if offered_quest.created_at else None,
+                    "chapter": campaign.current_chapter
+                })
+                completion = (
+                    QuestCompletion.query
+                    .filter_by(user_id=current_user.id, quest_id=npc_quest_id)
+                    .order_by(QuestCompletion.id.desc())
+                    .first()
+                )
+                failure = (
+                    QuestFails.query
+                    .filter_by(user_id=current_user.id, quest_id=npc_quest_id)
+                    .order_by(QuestFails.id.desc())
+                    .first()
+                )
+                if completion is not None:
+                    world_events.append({
+                        "key": f"npc_quest_completed:{npc_quest_id}:{completion.id}",
+                        "type": "npc_quest_completed",
+                        "description": (
+                            f"The player completed the quest you offered: "
+                            f"{offered_quest.task_title}. This completion is verified."
+                        ),
+                        "date": completion.completed_at.isoformat() if completion.completed_at else None,
+                        "chapter": campaign.current_chapter
+                    })
+                elif failure is not None:
+                    world_events.append({
+                        "key": f"npc_quest_failed:{npc_quest_id}:{failure.id}",
+                        "type": "npc_quest_failed",
+                        "description": (
+                            f"The player did not complete the quest you offered by its due date: "
+                            f"{offered_quest.task_title}. Respond supportively and help them adjust."
+                        ),
+                        "date": failure.failed_at.isoformat() if failure.failed_at else None,
+                        "chapter": campaign.current_chapter
+                    })
 
     world_events.sort(key=lambda item: item.get("date") or "", reverse=True)
     seen_event_keys = interaction_state.get("seen_event_keys", [])
@@ -3012,7 +3096,10 @@ def game_master_npc_interact():
         "reply": reply,
         "interaction_count": interaction_state["interaction_count"],
         "relationship_score": relationship_score,
-        "relationship_level": relationship_level
+        "relationship_level": relationship_level,
+        "recognized_events": [
+            event["description"] for event in new_world_events
+        ]
     })
 
 
