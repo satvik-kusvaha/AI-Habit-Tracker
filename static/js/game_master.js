@@ -199,7 +199,7 @@
                 const opportunityButton = document.createElement("button");
                 opportunityButton.type = "button";
                 opportunityButton.className = "gm-npc-opportunity-button";
-                opportunityButton.textContent = "Unlock NPC opportunity";
+                opportunityButton.textContent = "View NPC questline";
                 opportunityButton.hidden = true;
                 const opportunityPanel = document.createElement("div");
                 opportunityPanel.className = "gm-npc-opportunity";
@@ -249,7 +249,7 @@
                     description.textContent = quest.description;
                     const details = document.createElement("p");
                     details.className = "gm-npc-opportunity-details";
-                    details.textContent = quest.difficulty + " · " + quest.category + " · Due in " + quest.relative_days + " day(s)";
+                    details.textContent = "Stage " + (quest.npc_questline_stage || 1) + " of 3 · " + quest.difficulty + " · " + quest.category + " · Due in " + quest.relative_days + " day(s)";
                     const accept = document.createElement("button");
                     accept.type = "button";
                     accept.textContent = "Add to my quests";
@@ -264,8 +264,8 @@
                             const result = await response.json();
                             if (!response.ok) throw new Error(result.error || "Could not accept this opportunity.");
                             opportunityPanel.dataset.accepted = "true";
-                            opportunityPanel.replaceChildren(document.createTextNode("Added to your dashboard quests."));
-                            opportunityButton.textContent = "Opportunity accepted";
+                            opportunityPanel.replaceChildren(document.createTextNode("Stage " + (result.npc_questline_stage || quest.npc_questline_stage || 1) + " added to your dashboard. Complete it to unlock the next stage."));
+                            opportunityButton.textContent = "Quest accepted";
                             opportunityButton.disabled = true;
                         } catch (error) {
                             accept.disabled = false;
@@ -289,18 +289,24 @@
                         });
                         const result = await response.json();
                         if (!response.ok) throw new Error(result.error || "Could not unlock an opportunity.");
-                        if (result.accepted) {
-                            opportunityPanel.dataset.accepted = "true";
-                            opportunityPanel.textContent = "This NPC's opportunity has already been accepted.";
+                        if (result.completed) {
+                            opportunityPanel.textContent = "Questline complete — you have finished all three stages for this NPC.";
                             opportunityPanel.hidden = false;
-                            opportunityButton.textContent = "Opportunity accepted";
+                            opportunityButton.textContent = "Questline completed";
+                            opportunityButton.disabled = true;
+                        } else if (result.accepted) {
+                            opportunityPanel.dataset.accepted = "true";
+                            opportunityPanel.textContent = "Complete stage " + result.stage + " in your dashboard to unlock the next stage.";
+                            opportunityPanel.hidden = false;
+                            opportunityButton.textContent = "Quest in progress";
                             opportunityButton.disabled = true;
                         } else {
                             renderOpportunity(result.opportunity);
-                            opportunityButton.textContent = "View NPC opportunity";
+                            opportunityButton.textContent = "View NPC questline";
                         }
                     } catch (error) {
                         opportunityButton.textContent = error.message;
+                        opportunityButton.disabled = false;
                     } finally {
                         opportunityButton.disabled = Boolean(opportunityPanel.dataset.accepted);
                     }
