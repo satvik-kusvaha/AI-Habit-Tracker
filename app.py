@@ -2747,6 +2747,7 @@ def game_master_npc_interact():
     data = request.get_json(silent=True) or {}
     encounter_id = data.get("encounter_id")
     message = data.get("message", "Give me one practical piece of advice that will help me make progress toward my main goal.")
+    is_opening = data.get("is_opening") is True
 
     if isinstance(encounter_id, bool):
         return jsonify({"error": "A valid NPC is required."}), 400
@@ -2926,6 +2927,21 @@ def game_master_npc_interact():
         )
         .all()
     )
+    try:
+        relationship_score = max(0, min(10, int(interaction_state.get("relationship_score", 0) or 0)))
+    except (TypeError, ValueError):
+        relationship_score = 0
+
+    def relationship_tier(score):
+        if score >= 6:
+            return "mentor"
+        if score >= 3:
+            return "trusted"
+        if score >= 1:
+            return "acquainted"
+        return "stranger"
+
+    relationship_level = relationship_tier(relationship_score)
     campaign_context = {
         "chapter": campaign.current_chapter,
         "chapter_summary": campaign.summary or "",
@@ -2937,7 +2953,12 @@ def game_master_npc_interact():
         } if current_location else None,
         "world_summary": world_state.world_summary if world_state else "",
         "active_campaign_quests": [row[0] for row in campaign_active_quest_rows],
-        "defeated_encounters": [item.name for item in defeated_encounters]
+        "defeated_encounters": [item.name for item in defeated_encounters],
+        "npc_relationship": {
+            "score": relationship_score,
+            "level": relationship_level,
+            "guidance": "This relationship level reflects prior direct conversations with this NPC."
+        }
     }
     player_goal = campaign.summary or campaign.story_premise or ""
 
@@ -2974,6 +2995,13 @@ def game_master_npc_interact():
     except (TypeError, ValueError):
         previous_count = 0
     interaction_state["interaction_count"] = previous_count + 1
+    # Merely opening an NPC does not increase trust. A deliberate player
+    # message earns one relationship point, capped so the system stays bounded.
+    if not is_opening:
+        relationship_score = min(10, relationship_score + 1)
+    relationship_level = relationship_tier(relationship_score)
+    interaction_state["relationship_score"] = relationship_score
+    interaction_state["relationship_level"] = relationship_level
     interaction_state["last_interaction_at"] = datetime.now(UTC).isoformat()
     encounter.interaction_data = json.dumps(interaction_state, ensure_ascii=False)
     db.session.commit()
@@ -2982,7 +3010,9 @@ def game_master_npc_interact():
         "success": True,
         "npc": encounter.name,
         "reply": reply,
-        "interaction_count": interaction_state["interaction_count"]
+        "interaction_count": interaction_state["interaction_count"],
+        "relationship_score": relationship_score,
+        "relationship_level": relationship_level
     })
 
 
