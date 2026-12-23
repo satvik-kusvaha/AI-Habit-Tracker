@@ -3362,6 +3362,36 @@ def game_master_accept_quest():
     if campaign is None:
         return jsonify({"error": "Campaign not found."}), 404
     suggestion = data.get("quest")
+    npc_encounter_id = suggestion.get("npc_encounter_id") if isinstance(suggestion, dict) else None
+    npc_encounter = None
+    npc_state = None
+    if npc_encounter_id is not None:
+        try:
+            npc_encounter_id = int(npc_encounter_id)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid NPC opportunity."}), 400
+        npc_encounter = GameMasterEncounter.query.filter_by(
+            id=npc_encounter_id, campaign_id=campaign.id,
+            chapter_number=campaign.current_chapter, encounter_type="npc"
+        ).first()
+        if npc_encounter is None:
+            return jsonify({"error": "This NPC opportunity is no longer available."}), 404
+        try:
+            npc_state = json.loads(npc_encounter.interaction_data or "{}")
+            if not isinstance(npc_state, dict):
+                npc_state = {}
+        except (TypeError, ValueError):
+            npc_state = {}
+        offer = npc_state.get("npc_opportunity")
+        try:
+            score = int(npc_state.get("relationship_score", 0) or 0)
+        except (TypeError, ValueError):
+            score = 0
+        if score < 3 or not isinstance(offer, dict) or offer.get("status") != "offered":
+            return jsonify({"error": "Build more trust with this NPC before accepting an opportunity."}), 403
+        offered_quest = offer.get("quest")
+        if not isinstance(offered_quest, dict) or offered_quest.get("title") != suggestion.get("title"):
+            return jsonify({"error": "This quest does not match the NPC's current offer."}), 409
     if not isinstance(suggestion, dict):
         return jsonify({"error": "Invalid quest suggestion."}), 400
     title = suggestion.get("title")
@@ -3443,6 +3473,10 @@ def game_master_accept_quest():
         quest_id=new_quest.id,
         user_id=current_user.id
     ))
+    if npc_encounter is not None and npc_state is not None:
+        npc_state["npc_opportunity"]["status"] = "accepted"
+        npc_state["npc_opportunity"]["quest_id"] = new_quest.id
+        npc_encounter.interaction_data = json.dumps(npc_state, ensure_ascii=False)
     db.session.commit()
     return jsonify({
         "success": True,
@@ -3450,6 +3484,89 @@ def game_master_accept_quest():
         "message": "Quest added to your dashboard and linked to this campaign."
     })
 
+
+
+
+@app.route("/game-master/npc-opportunity", methods=["POST"])
+@login_required
+def game_master_npc_opportunity():
+    """Create or return one optional real-world quest offered by a trusted NPC."""
+    data = request.get_json(silent=True) or {}
+    try:
+        encounter_id = int(data.get("encounter_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid NPC is required."}), 400
+
+    campaign = GameMasterCampaign.query.filter_by(
+        user_id=current_user.id, is_active=True
+    ).order_by(GameMasterCampaign.updated_at.desc()).first()
+    if campaign is None:
+        return jsonify({"error": "No active campaign was found."}), 404
+    npc = GameMasterEncounter.query.filter_by(
+        id=encounter_id, campaign_id=campaign.id,
+        chapter_number=campaign.current_chapter, encounter_type="npc"
+    ).first()
+    if npc is None or npc.is_combatant or npc.status == "locked":
+        return jsonify({"error": "This NPC is not available."}), 404
+
+    try:
+        state = json.loads(npc.interaction_data or "{}")
+        if not isinstance(state, dict):
+            state = {}
+    except (TypeError, ValueError):
+        state = {}
+    try:
+        score = max(0, min(10, int(state.get("relationship_score", 0) or 0)))
+    except (TypeError, ValueError):
+        score = 0
+    if score < 3:
+        return jsonify({"error": "Reach Trusted status with this NPC to unlock an opportunity."}), 403
+
+    existing_offer = state.get("npc_opportunity")
+    if isinstance(existing_offer, dict):
+        if existing_offer.get("status") == "offered":
+            return jsonify({"success": True, "opportunity": existing_offer.get("quest"), "already_offered": True})
+        if existing_offer.get("status") == "accepted":
+            return jsonify({"success": True, "accepted": True, "quest_id": existing_offer.get("quest_id")})
+
+    active_quests = Quest.query.filter_by(
+        user_id=current_user.id, status="Active", is_completed=False
+    ).order_by(Quest.due_date.asc()).limit(15).all()
+    player_context = {
+        "today": date.today().isoformat(),
+        "active_quests": [{
+            "title": q.task_title, "description": q.task_description or "",
+            "due_date": q.due_date.isoformat() if q.due_date else None,
+            "difficulty": q.difficulty, "category": q.category
+        } for q in active_quests],
+        "active_quest_count": len(active_quests),
+        "offering_npc": npc.name,
+        "npc_personality": state.get("personality", ""),
+        "relationship_level": "trusted" if score < 6 else "mentor"
+    }
+    objective = campaign.summary or campaign.story_premise or "Make steady progress toward the player's stated goal."
+    tailored_objective = (
+        objective + "\\n\\nCreate these side quests as if they are being offered by "
+        + npc.name + ", whose personality is: " + str(state.get("personality", ""))[:500]
+        + ". Make the first suggestion especially fitting for this NPC. Keep it optional, "
+        "safe, age-appropriate, practical, and achievable."
+    )
+    try:
+        suggestions = generate_campaign_quests(tailored_objective, player_context)
+        opportunity = dict(suggestions[0])
+        opportunity["npc_encounter_id"] = npc.id
+        state["npc_opportunity"] = {
+            "status": "offered", "quest": opportunity,
+            "offered_at": datetime.now(UTC).isoformat()
+        }
+        npc.interaction_data = json.dumps(state, ensure_ascii=False)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Could not generate NPC opportunity")
+        return jsonify({"error": "This NPC could not prepare an opportunity right now. Please try again."}), 503
+
+    return jsonify({"success": True, "opportunity": opportunity, "already_offered": False})
 
 @app.cli.command("init-game-master-db")
 def init_game_master_db():
