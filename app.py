@@ -2948,7 +2948,7 @@ def game_master_npc_interact():
         stage = quest_entry.get("stage", 1)
         if quest_entry.get("status") in {"offered", "accepted", "completed"}:
             world_events.append({
-                "key": f"npc_quest_offered:{encounter.id}:{stage}",
+                "key": f"npc_quest_offered:{encounter.id}:{stage}:{quest_entry.get('offered_at') or quest_entry.get('quest_id') or 'pending'}",
                 "type": "npc_quest_offered",
                 "description": f"You offered the player stage {stage} of your questline: {quest_title}.",
                 "date": quest_entry.get("offered_at"),
@@ -3484,8 +3484,17 @@ def game_master_accept_quest():
             score = int(npc_state.get("relationship_score", 0) or 0)
         except (TypeError, ValueError):
             score = 0
-        if score < 3 or not isinstance(offer, dict) or offer.get("status") != "offered":
-            return jsonify({"error": "Build more trust with this NPC before accepting an opportunity."}), 403
+        if not isinstance(offer, dict) or offer.get("status") != "offered":
+            return jsonify({"error": "This NPC opportunity is no longer available."}), 403
+        try:
+            offer_stage = max(1, min(3, int(offer.get("stage", 1) or 1)))
+        except (TypeError, ValueError):
+            offer_stage = 1
+        required_relationship = {1: 3, 2: 5, 3: 7}[offer_stage]
+        if score < required_relationship:
+            return jsonify({
+                "error": f"Reach relationship level {required_relationship}/10 before accepting stage {offer_stage}."
+            }), 403
         offered_quest = offer.get("quest")
         offer_fields = ("title", "description", "difficulty", "repeatable", "category", "relative_days")
         if not isinstance(offered_quest, dict) or any(
@@ -3672,7 +3681,18 @@ def game_master_npc_opportunity():
                     completed.completed_at.isoformat() if completed.completed_at else None
                 )
             else:
-                pending_entry = item
+                failed = QuestFails.query.filter_by(
+                    user_id=current_user.id, quest_id=quest_id
+                ).first()
+                if failed:
+                    # A failed stage can be offered again; it does not advance
+                    # the questline or permanently lock the NPC.
+                    item["status"] = "failed"
+                    item["failed_at"] = (
+                        failed.failed_at.isoformat() if failed.failed_at else None
+                    )
+                else:
+                    pending_entry = item
         if item.get("status") == "completed":
             completed_stages += 1
 
