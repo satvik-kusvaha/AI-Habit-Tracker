@@ -196,6 +196,14 @@
                 const relationship = document.createElement("div");
                 relationship.className = "gm-npc-relationship";
                 relationship.textContent = "Relationship: Stranger · 0/10";
+                const opportunityButton = document.createElement("button");
+                opportunityButton.type = "button";
+                opportunityButton.className = "gm-npc-opportunity-button";
+                opportunityButton.textContent = "Unlock NPC opportunity";
+                opportunityButton.hidden = true;
+                const opportunityPanel = document.createElement("div");
+                opportunityPanel.className = "gm-npc-opportunity";
+                opportunityPanel.hidden = true;
                 const advice = document.createElement("div");
                 advice.className = "gm-npc-advice";
                 advice.setAttribute("aria-live", "polite");
@@ -211,7 +219,7 @@
                 askButton.type = "submit";
                 askButton.textContent = "Ask";
                 questionForm.append(question, askButton);
-                conversation.append(relationship, advice, questionForm);
+                conversation.append(relationship, advice, opportunityButton, opportunityPanel, questionForm);
                 let hasOpened = false;
                 let hasReceivedAdvice = false;
 
@@ -227,7 +235,76 @@
                     };
                     relationship.textContent = "Relationship: " + (labels[level] || "Stranger") +
                         " · " + score + "/10";
+                    opportunityButton.hidden = score < 3;
+                    if (score >= 3 && !opportunityPanel.dataset.accepted) {
+                        opportunityButton.textContent = "View NPC opportunity";
+                    }
                 }
+
+                function renderOpportunity(quest) {
+                    opportunityPanel.replaceChildren();
+                    const title = document.createElement("strong");
+                    title.textContent = quest.title;
+                    const description = document.createElement("p");
+                    description.textContent = quest.description;
+                    const details = document.createElement("p");
+                    details.className = "gm-npc-opportunity-details";
+                    details.textContent = quest.difficulty + " · " + quest.category + " · Due in " + quest.relative_days + " day(s)";
+                    const accept = document.createElement("button");
+                    accept.type = "button";
+                    accept.textContent = "Add to my quests";
+                    accept.addEventListener("click", async () => {
+                        accept.disabled = true;
+                        try {
+                            const response = await fetch(window.GAME_MASTER_CONFIG.acceptQuestUrl, {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify({campaign_id: window.GAME_MASTER_CONFIG.campaignId, quest})
+                            });
+                            const result = await response.json();
+                            if (!response.ok) throw new Error(result.error || "Could not accept this opportunity.");
+                            opportunityPanel.dataset.accepted = "true";
+                            opportunityPanel.replaceChildren(document.createTextNode("Added to your dashboard quests."));
+                            opportunityButton.textContent = "Opportunity accepted";
+                            opportunityButton.disabled = true;
+                        } catch (error) {
+                            accept.disabled = false;
+                            const errorText = document.createElement("p");
+                            errorText.textContent = error.message;
+                            opportunityPanel.appendChild(errorText);
+                        }
+                    });
+                    opportunityPanel.append(title, description, details, accept);
+                    opportunityPanel.hidden = false;
+                }
+
+                opportunityButton.addEventListener("click", async () => {
+                    opportunityButton.disabled = true;
+                    opportunityButton.textContent = "Preparing...";
+                    try {
+                        const response = await fetch(window.GAME_MASTER_CONFIG.npcOpportunityUrl, {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({encounter_id: encounter.id})
+                        });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.error || "Could not unlock an opportunity.");
+                        if (result.accepted) {
+                            opportunityPanel.dataset.accepted = "true";
+                            opportunityPanel.textContent = "This NPC's opportunity has already been accepted.";
+                            opportunityPanel.hidden = false;
+                            opportunityButton.textContent = "Opportunity accepted";
+                            opportunityButton.disabled = true;
+                        } else {
+                            renderOpportunity(result.opportunity);
+                            opportunityButton.textContent = "View NPC opportunity";
+                        }
+                    } catch (error) {
+                        opportunityButton.textContent = error.message;
+                    } finally {
+                        opportunityButton.disabled = false;
+                    }
+                });
 
                 async function requestAdvice(message, showQuestion = false, isOpening = false) {
                     askButton.disabled = true;
