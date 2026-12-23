@@ -320,28 +320,27 @@
                         const data = await response.json();
                         if (!response.ok) throw new Error(data.error || "Could not reach this NPC.");
                         renderRelationship(data);
+                        const memoryNote = document.createElement("p");
+                        memoryNote.className = "gm-npc-memory-note";
+                        if (Array.isArray(data.recognized_events) && data.recognized_events.length) {
+                            memoryNote.textContent = "Remembering: " + data.recognized_events
+                                .slice(0, 2).map(event => String(event).slice(0, 150)).join(" · ");
+                        }
+                        const entry = document.createElement("p");
+                        entry.className = "gm-npc-advice-entry";
+                        entry.textContent = encounter.name + ": " + data.reply;
+                        if (!hasReceivedAdvice) {
+                            advice.replaceChildren();
+                            hasReceivedAdvice = true;
+                        }
                         if (showQuestion) {
                             const playerEntry = document.createElement("p");
                             playerEntry.className = "gm-npc-player-entry";
                             playerEntry.textContent = "You: " + message;
                             advice.appendChild(playerEntry);
                         }
-                        if (Array.isArray(data.recognized_events) && data.recognized_events.length) {
-                            const memoryNote = document.createElement("p");
-                            memoryNote.className = "gm-npc-memory-note";
-                            memoryNote.textContent = "Remembering: " + data.recognized_events
-                                .slice(0, 2).map(event => String(event).slice(0, 150)).join(" · ");
-                            advice.appendChild(memoryNote);
-                        }
-                        const entry = document.createElement("p");
-                        entry.className = "gm-npc-advice-entry";
-                        entry.textContent = encounter.name + ": " + data.reply;
-                        if (!hasReceivedAdvice) {
-                            advice.replaceChildren(entry);
-                            hasReceivedAdvice = true;
-                        } else {
-                            advice.appendChild(entry);
-                        }
+                        if (memoryNote.textContent) advice.appendChild(memoryNote);
+                        advice.appendChild(entry);
                     } catch (error) {
                         advice.textContent = error.message;
                     } finally {
