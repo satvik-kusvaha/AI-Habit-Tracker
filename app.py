@@ -3390,7 +3390,10 @@ def game_master_accept_quest():
         if score < 3 or not isinstance(offer, dict) or offer.get("status") != "offered":
             return jsonify({"error": "Build more trust with this NPC before accepting an opportunity."}), 403
         offered_quest = offer.get("quest")
-        if not isinstance(offered_quest, dict) or offered_quest.get("title") != suggestion.get("title"):
+        offer_fields = ("title", "description", "difficulty", "repeatable", "category", "relative_days")
+        if not isinstance(offered_quest, dict) or any(
+            offered_quest.get(field) != suggestion.get(field) for field in offer_fields
+        ):
             return jsonify({"error": "This quest does not match the NPC's current offer."}), 409
     if not isinstance(suggestion, dict):
         return jsonify({"error": "Invalid quest suggestion."}), 400
@@ -3546,7 +3549,7 @@ def game_master_npc_opportunity():
     }
     objective = campaign.summary or campaign.story_premise or "Make steady progress toward the player's stated goal."
     tailored_objective = (
-        objective + "\\n\\nCreate these side quests as if they are being offered by "
+        objective + "\n\nCreate these side quests as if they are being offered by "
         + npc.name + ", whose personality is: " + str(state.get("personality", ""))[:500]
         + ". Make the first suggestion especially fitting for this NPC. Keep it optional, "
         "safe, age-appropriate, practical, and achievable."
