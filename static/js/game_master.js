@@ -326,6 +326,13 @@
                             playerEntry.textContent = "You: " + message;
                             advice.appendChild(playerEntry);
                         }
+                        if (Array.isArray(data.recognized_events) && data.recognized_events.length) {
+                            const memoryNote = document.createElement("p");
+                            memoryNote.className = "gm-npc-memory-note";
+                            memoryNote.textContent = "Remembering: " + data.recognized_events
+                                .slice(0, 2).map(event => String(event).slice(0, 150)).join(" · ");
+                            advice.appendChild(memoryNote);
+                        }
                         const entry = document.createElement("p");
                         entry.className = "gm-npc-advice-entry";
                         entry.textContent = encounter.name + ": " + data.reply;
