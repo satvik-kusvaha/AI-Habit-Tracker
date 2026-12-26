@@ -61,10 +61,31 @@
       if (index < width * (height - 1)) add(index + width);
     }
     context.putImageData(image, 0, 0);
-    scene.textures.addCanvas(key, canvas);
+    let minX = width, minY = height, maxX = -1, maxY = -1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (pixels[(y * width + x) * 4 + 3] > 0) {
+          minX = Math.min(minX, x); minY = Math.min(minY, y);
+          maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    if (maxX >= minX && maxY >= minY) {
+      const pad = 3;
+      const cropX = Math.max(0, minX - pad), cropY = Math.max(0, minY - pad);
+      const cropW = Math.min(width - cropX, maxX - minX + 1 + pad * 2);
+      const cropH = Math.min(height - cropY, maxY - minY + 1 + pad * 2);
+      const cropped = document.createElement("canvas");
+      cropped.width = cropW; cropped.height = cropH;
+      cropped.getContext("2d").drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+      scene.textures.addCanvas(key, cropped);
+    } else {
+      scene.textures.addCanvas(key, canvas);
+    }
   }
   function showCharacter(character) {
     selectedCharacter = character;
+    conversationStarted = false;
     panel.hidden = false;
     nameEl.textContent = character.name;
     typeEl.textContent = character.type === "npc" ? "CAMPAIGN CHARACTER" : character.type.toUpperCase();
