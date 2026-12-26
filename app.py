@@ -2676,7 +2676,7 @@ def game_master_world():
                 "A quiet crossroads at the edge of the known lands. "
                 "Paths lead toward places that have yet to be discovered."
             ),
-            location_type="starting_area",
+            location_type="village",
             status="unlocked",
             is_safe_hub=True
         )
@@ -2715,7 +2715,14 @@ def game_master_world():
             "id": current_location.id,
             "name": current_location.name,
             "description": current_location.description,
-            "location_type": current_location.location_type,
+            "location_type": (
+                current_location.location_type
+                if current_location.location_type in {
+                    "grassland", "desert", "ocean", "city", "village", "boss_arena"
+                }
+                else "village" if current_location.is_safe_hub
+                else "grassland"
+            ),
             "is_safe_hub": current_location.is_safe_hub
         } if current_location else None),
         "locations": [
@@ -2724,7 +2731,14 @@ def game_master_world():
                 "chapter_number": location.chapter_number,
                 "name": location.name,
                 "description": location.description,
-                "location_type": location.location_type,
+                "location_type": (
+                    location.location_type
+                    if location.location_type in {
+                        "grassland", "desert", "ocean", "city", "village", "boss_arena"
+                    }
+                    else "village" if location.is_safe_hub
+                    else "grassland"
+                ),
                 "status": location.status,
                 "is_current": (
                     current_location is not None
@@ -3340,7 +3354,7 @@ def game_master_generate_encounters():
 
     existing = GameMasterEncounter.query.filter_by(
         campaign_id=campaign.id,
-        chapter_number=campaign.current_chapter,
+        chapter_number=location.chapter_number,
         location_id=location.id
     ).order_by(GameMasterEncounter.id.asc()).all()
     if existing:
@@ -3361,11 +3375,18 @@ def game_master_generate_encounters():
             campaign_title=campaign.title,
             story_premise=campaign.story_premise or "",
             campaign_objective=campaign.summary or "",
-            chapter_number=campaign.current_chapter,
+            chapter_number=location.chapter_number,
             location={
                 "name": location.name,
                 "description": location.description,
-                "location_type": location.location_type
+                "location_type": (
+                    location.location_type
+                    if location.location_type in {
+                        "grassland", "desert", "ocean", "city", "village", "boss_arena"
+                    }
+                    else "village" if location.is_safe_hub
+                    else "grassland"
+                )
             }
         )
         encounters = []
