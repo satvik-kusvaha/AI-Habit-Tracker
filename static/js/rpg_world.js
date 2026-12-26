@@ -112,6 +112,14 @@
       if (!conversationStarted) requestNpcAdvice("Give me one practical piece of advice that will help me make progress toward my main goal.", true);
     } else {
       form.hidden = true;
+      if (character.type === "portal") {
+        appendConversation("assistant", "This portal leads to " + character.destination.name + ".");
+        const travelButton = document.createElement("button");
+        travelButton.type = "button";
+        travelButton.textContent = "Travel to " + character.destination.name;
+        travelButton.addEventListener("click", () => travelToLocation(character.destination.id, travelButton));
+        actionsEl.appendChild(travelButton);
+      }
       if (character.type === "shop") {
         [["Open Weapon Inventory", config.weaponInventoryUrl], ["Open Armor Inventory", config.armorInventoryUrl]].forEach(([label, href]) => {
           const link = document.createElement("a");
@@ -121,6 +129,25 @@
           actionsEl.appendChild(link);
         });
       }
+    }
+  }
+  async function travelToLocation(locationId, button) {
+    button.disabled = true;
+    button.textContent = "Traveling...";
+    try {
+      const response = await fetch(config.travelUrl, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({location_id: locationId})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Travel failed.");
+      setStatus("Arrived at " + data.location.name + ".");
+      window.location.reload();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Try again";
+      appendConversation("assistant", error.message);
     }
   }
   async function requestNpcAdvice(message, opening = false) {
@@ -205,6 +232,28 @@
       scene.keys = scene.input.keyboard.addKeys("A,D,E,SPACE");
       scene.nearby = null;
       scene.characters = scene.characters || [];
+
+      const destinations = (world?.locations || []).filter(location =>
+        location.status === "unlocked" && !location.is_current
+      );
+      destinations.forEach((destination, index) => {
+        const x = 1580 + index * 170;
+        const y = groundY - 48;
+        const glow = scene.add.circle(x, y, 37, 0x38f06b, 0.22).setDepth(5);
+        const outer = scene.add.circle(x, y, 29, 0x35e65d, 0.95).setDepth(6);
+        const inner = scene.add.circle(x, y, 20, 0x0b6b3d, 1).setDepth(7);
+        const core = scene.add.circle(x, y, 11, 0x7cff91, 0.9).setDepth(8);
+        const label = scene.add.text(x, groundY - 103, destination.name, {
+          fontFamily:"Arial",fontSize:"14px",fontStyle:"bold",color:"#ffffff",
+          stroke:"#172033",strokeThickness:4,align:"center"
+        }).setOrigin(.5).setDepth(9);
+        const portal = {id:"portal-" + destination.id, name:"Portal", type:"portal",
+          description:"A passage to another unlocked campaign location.", destination, x,
+          sprite:outer, label, decorations:[glow,inner,core]};
+        scene.characters.push(portal);
+        outer.setInteractive({useHandCursor:true});
+        outer.on("pointerdown", () => showCharacter(portal));
+      });
 
       const entries = (encounters || []).filter(e => e.status !== "locked");
       const npcEntries = entries.filter(e => e.type === "npc");
