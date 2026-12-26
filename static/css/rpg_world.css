@@ -32,3 +32,5 @@
 .world-interaction-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .world-interaction-actions:empty,.world-interaction-form[hidden]{display:none}
 @media(max-width:650px){.world-page{padding:12px 8px 30px}.world-topbar{align-items:flex-start;flex-direction:column}.world-game{min-height:300px}.world-help{left:8px;right:8px;text-align:center;font-size:8px}.world-controls{align-items:flex-start;flex-direction:column}.world-shortcuts{width:100%}.world-shortcut{flex:1;text-align:center}}
+
+.world-battle-form{margin:0}.world-battle-form button{cursor:pointer}
