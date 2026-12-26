@@ -154,7 +154,7 @@
       return;
     }
     const configGame = {
-      type: Phaser.AUTO, parent: "rpg-world-game", width: 1280, height: 640,
+      type: Phaser.AUTO, parent: "rpg-world-game", width: 1280, height: 720,
       pixelArt: true, backgroundColor: "#83b9d2",
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_BOTH },
       physics: { default: "arcade", arcade: { gravity: { y: 1100 }, debug: false } },
@@ -171,10 +171,10 @@
     function create() {
       const scene = this;
       gameScene = scene;
-      const worldWidth = 1900, groundY = 545;
-      scene.physics.world.setBounds(0, 0, worldWidth, 640);
+      const worldWidth = 1900, worldHeight = 720, groundY = 610;
+      scene.physics.world.setBounds(0, 0, worldWidth, worldHeight);
       const bg = scene.add.image(0, 0, "hub-bg").setOrigin(0,0);
-      bg.setDisplaySize(worldWidth, 640).setScrollFactor(0);
+      bg.setDisplaySize(worldWidth, worldHeight).setScrollFactor(0);
       makeTransparentTexture(scene, "player-clean", "player-original");
       makeTransparentTexture(scene, "npc-clean", "npc-original");
       makeTransparentTexture(scene, "shop-clean", "shop-original");
@@ -219,7 +219,7 @@
         sprite.setInteractive({useHandCursor:true});
         sprite.on("pointerdown", () => showCharacter(character));
       });
-      scene.cameras.main.setBounds(0,0,worldWidth,640);
+      scene.cameras.main.setBounds(0,0,worldWidth,worldHeight);
       scene.cameras.main.startFollow(player, true, .08, .08);
       scene.cameras.main.setDeadzone(300, 180);
       scene.input.keyboard.on("keydown-E", () => {
