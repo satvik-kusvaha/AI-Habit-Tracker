@@ -206,7 +206,10 @@
     function create() {
       const scene = this;
       gameScene = scene;
-      const worldWidth = 1900, worldHeight = 720, groundY = 610;
+      const destinationCount = (world?.locations || []).filter(location =>
+        location.status === "unlocked" && !location.is_current
+      ).length;
+      const worldWidth = Math.max(1900, 1580 + destinationCount * 170), worldHeight = 720, groundY = 610;
       scene.physics.world.setBounds(0, 0, worldWidth, worldHeight);
       const bg = scene.add.image(0, 0, "hub-bg").setOrigin(0,0);
       bg.setDisplaySize(worldWidth, worldHeight).setScrollFactor(0);
