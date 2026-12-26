@@ -172,3 +172,11 @@
 .gm-npc-memory-note{margin:0 0 8px;padding:7px 9px;border-left:2px solid #7895c7;background:#1a2941;color:#a9c0e8;font-size:10px;line-height:1.45}
 
 .gm-npc-opportunity-progress{margin:0 0 8px;color:#9fb8e4;font-size:10px;font-weight:800;letter-spacing:.4px}
+
+.gm-location-environment{display:inline-block;margin:0 0 9px;padding:4px 8px;border:1px solid #526b91;border-radius:5px;background:#263b5c;color:#d5e5ff;font-size:9px;font-weight:900;letter-spacing:1.2px}
+.gm-location-card .gm-location-environment{margin:0 0 8px}
+.gm-current-location{position:relative}
+.gm-current-location h3{font-size:21px}
+.gm-location-card.is-selected{border-color:#83a9ed;background:#203352;box-shadow:0 0 0 1px #83a9ed55}
+.gm-location-card.is-selectable{cursor:pointer;transition:border-color .15s,background .15s}
+.gm-location-card.is-selectable:hover{border-color:#718fc2;background:#1d2d49}
