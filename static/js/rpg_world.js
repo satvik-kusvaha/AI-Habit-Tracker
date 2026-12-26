@@ -1,0 +1,227 @@
+(() => {
+  const config = window.RPG_WORLD_CONFIG;
+  const statusEl = document.getElementById("worldStatus");
+  const loadingEl = document.getElementById("worldLoading");
+  const locationChip = document.getElementById("worldLocationChip");
+  const panel = document.getElementById("worldInteraction");
+  const nameEl = document.getElementById("interactionName");
+  const typeEl = document.getElementById("interactionType");
+  const descriptionEl = document.getElementById("interactionDescription");
+  const conversationEl = document.getElementById("interactionConversation");
+  const form = document.getElementById("interactionForm");
+  const input = document.getElementById("interactionInput");
+  const actionsEl = document.getElementById("interactionActions");
+  let gameScene = null;
+  let selectedCharacter = null;
+  let worldData = null;
+  let currentLocationId = null;
+  let conversationStarted = false;
+
+  function setStatus(message) { statusEl.textContent = message; }
+  function appendConversation(role, message) {
+    const line = document.createElement("div");
+    line.className = "world-chat-line " + (role === "user" ? "user" : "assistant");
+    line.textContent = (role === "user" ? "YOU: " : "") + message;
+    conversationEl.appendChild(line);
+    conversationEl.scrollTop = conversationEl.scrollHeight;
+  }
+  function makeTransparentTexture(scene, key, imageKey) {
+    const source = scene.textures.get(imageKey).getSourceImage();
+    const canvas = document.createElement("canvas");
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(source, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      // Remove near-white Paint canvas pixels, but leave light interior artwork alone.
+      if (r > 242 && g > 242 && b > 242) data[i + 3] = 0;
+      else if (r > 225 && g > 225 && b > 225) data[i + 3] = Math.round(data[i + 3] * (255 - Math.min(r,g,b)) / 30);
+    }
+    context.putImageData(pixels, 0, 0);
+    scene.textures.addCanvas(key, canvas);
+  }
+  function showCharacter(character) {
+    selectedCharacter = character;
+    panel.hidden = false;
+    nameEl.textContent = character.name;
+    typeEl.textContent = character.type === "npc" ? "CAMPAIGN CHARACTER" : character.type.toUpperCase();
+    descriptionEl.textContent = character.description || "A character in this part of the world.";
+    conversationEl.replaceChildren();
+    actionsEl.replaceChildren();
+    form.hidden = character.type !== "npc" || character.is_combatant;
+    if (character.is_combatant) {
+      const fight = document.createElement("button");
+      fight.type = "button";
+      fight.textContent = "Start Battle";
+      fight.addEventListener("click", () => {
+        const battleForm = document.createElement("form");
+        battleForm.method = "POST";
+        battleForm.action = config.battleUrl;
+        const field = document.createElement("input");
+        field.type = "hidden"; field.name = "encounter_id"; field.value = character.id;
+        battleForm.appendChild(field); document.body.appendChild(battleForm); battleForm.submit();
+      });
+      actionsEl.appendChild(fight);
+      appendConversation("assistant", "This encounter is ready for battle.");
+    } else if (character.type === "npc") {
+      appendConversation("assistant", character.dialogue || "Hello, traveler. What would you like to discuss?");
+      if (!conversationStarted) requestNpcAdvice("Give me one practical piece of advice that will help me make progress toward my main goal.", true);
+    } else {
+      form.hidden = true;
+    }
+  }
+  async function requestNpcAdvice(message, opening = false) {
+    if (!selectedCharacter) return;
+    if (!opening) appendConversation("user", message);
+    const sendButton = form.querySelector("button");
+    sendButton.disabled = true;
+    try {
+      const response = await fetch(config.npcInteractUrl, {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({encounter_id:selectedCharacter.id, message, is_opening:opening})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "NPC conversation failed.");
+      appendConversation("assistant", data.reply || data.response || "The character has nothing to add right now.");
+      conversationStarted = true;
+    } catch (error) { appendConversation("assistant", error.message); }
+    finally { sendButton.disabled = false; }
+  }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const message = input.value.trim();
+    if (!message) return;
+    input.value = "";
+    requestNpcAdvice(message);
+  });
+  document.getElementById("interactionClose").addEventListener("click", () => { panel.hidden = true; selectedCharacter = null; });
+  function buildGame(world, encounters) {
+    if (!window.Phaser) {
+      loadingEl.textContent = "The game engine could not load. Check your internet connection and refresh.";
+      return;
+    }
+    const configGame = {
+      type: Phaser.AUTO, parent: "rpg-world-game", width: 1280, height: 640,
+      pixelArt: true, backgroundColor: "#83b9d2",
+      scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_BOTH },
+      physics: { default: "arcade", arcade: { gravity: { y: 1100 }, debug: false } },
+      scene: { preload, create, update }
+    };
+    new Phaser.Game(configGame);
+
+    function preload() {
+      this.load.image("hub-bg", config.assets.background);
+      this.load.image("player-original", config.assets.player);
+      this.load.image("npc-original", config.assets.npc);
+      this.load.image("shop-original", config.assets.shop);
+    }
+    function create() {
+      const scene = this;
+      gameScene = scene;
+      const worldWidth = 1900, groundY = 545;
+      scene.physics.world.setBounds(0, 0, worldWidth, 640);
+      const bg = scene.add.image(0, 0, "hub-bg").setOrigin(0,0);
+      bg.setDisplaySize(worldWidth, 640).setScrollFactor(0);
+      makeTransparentTexture(scene, "player-clean", "player-original");
+      makeTransparentTexture(scene, "npc-clean", "npc-original");
+      makeTransparentTexture(scene, "shop-clean", "shop-original");
+
+      // A simple layered platform gives the first hub a consistent walkable floor.
+      scene.add.rectangle(worldWidth/2, groundY+46, worldWidth, 100, 0x3d2b25).setDepth(2);
+      scene.add.rectangle(worldWidth/2, groundY, worldWidth, 22, 0x568d43).setDepth(3);
+      scene.add.rectangle(worldWidth/2, groundY+13, worldWidth, 5, 0x9ab85a).setDepth(3);
+      for (let x=0; x<worldWidth; x+=54) {
+        scene.add.rectangle(x+25, groundY+48, 48, 7, x%108===0 ? 0x654434 : 0x51382d).setDepth(3);
+      }
+      const shop = scene.add.image(280, groundY-5, "shop-clean").setDisplaySize(230, 230).setDepth(4);
+      shop.setInteractive({ useHandCursor: true });
+      shop.on("pointerdown", () => showCharacter({name:"Village Shop",type:"shop",description:"The village shop is a placeholder for the existing inventory and equipment systems."}));
+      scene.add.text(280, groundY-140, "SHOP", {fontFamily:"Arial",fontSize:"18px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(6);
+
+      const player = scene.physics.add.sprite(640, groundY-65, "player-clean");
+      player.setDisplaySize(92, 112).setDepth(8).setCollideWorldBounds(true);
+      player.body.setSize(45, 90).setOffset(player.width/2-22, player.height-90);
+      player.setBounce(0);
+      scene.physics.add.existing(player);
+      scene.player = player;
+      scene.ground = scene.add.rectangle(worldWidth/2, groundY+58, worldWidth, 24, 0x000000, 0);
+      scene.physics.add.existing(scene.ground, true);
+      scene.physics.add.collider(player, scene.ground);
+      scene.cursors = scene.input.keyboard.createCursorKeys();
+      scene.keys = scene.input.keyboard.addKeys("A,D,E,SPACE");
+      scene.nearby = null;
+      scene.characters = [];
+
+      const entries = (encounters || []).filter(e => e.status !== "locked");
+      const npcEntries = entries.filter(e => e.type === "npc");
+      const combatEntries = entries.filter(e => e.is_combatant);
+      const placements = [850, 1080, 1330, 1570, 1760];
+      [...npcEntries, ...combatEntries].forEach((entry,index) => {
+        const x = placements[index % placements.length];
+        const sprite = scene.add.image(x, groundY-50, "npc-clean").setDisplaySize(76, 94).setDepth(7);
+        const label = scene.add.text(x, groundY-116, entry.name, {fontFamily:"Arial",fontSize:"15px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(9);
+        const character = {...entry, x, sprite, label};
+        scene.characters.push(character);
+        sprite.setInteractive({useHandCursor:true});
+        sprite.on("pointerdown", () => showCharacter(character));
+      });
+      scene.physics.add.collider(player, scene.ground);
+      scene.cameras.main.setBounds(0,0,worldWidth,640);
+      scene.cameras.main.startFollow(player, true, .08, .08);
+      scene.cameras.main.setDeadzone(300, 180);
+      scene.input.keyboard.on("keydown-E", () => {
+        if (scene.nearby) showCharacter(scene.nearby);
+        else setStatus("Walk closer to a character or the shop to interact.");
+      });
+      scene.input.keyboard.on("keydown-SPACE", () => {
+        if (player.body.blocked.down || player.body.touching.down) player.setVelocityY(-480);
+      });
+      scene.add.text(28, 30, "THE CROSSROADS", {fontFamily:"Arial",fontSize:"20px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:5}).setScrollFactor(0).setDepth(20);
+      loadingEl.hidden = true;
+      setStatus("Use A/D or the arrow keys to move. Press E near a character to interact.");
+    }
+    function update() {
+      if (!this.player) return;
+      const left = this.cursors.left.isDown || this.keys.A.isDown;
+      const right = this.cursors.right.isDown || this.keys.D.isDown;
+      this.player.setVelocityX(left ? -230 : right ? 230 : 0);
+      if (left) this.player.setFlipX(true);
+      if (right) this.player.setFlipX(false);
+      this.nearby = null;
+      let nearest = null, nearestDistance = 9999;
+      for (const character of this.characters) {
+        const distance = Math.abs(character.x - this.player.x);
+        if (distance < nearestDistance) { nearestDistance = distance; nearest = character; }
+      }
+      if (nearest && nearestDistance < 125) {
+        this.nearby = nearest;
+        setStatus("Press E to interact with " + nearest.name + ".");
+      } else setStatus("Explore the hub. Walk close to a character and press E.");
+    }
+  }
+  async function initialize() {
+    try {
+      const worldResponse = await fetch(config.worldUrl + (config.campaignId ? "?campaign_id=" + config.campaignId : ""));
+      if (!worldResponse.ok) throw new Error("Your campaign world could not be loaded.");
+      worldData = await worldResponse.json();
+      const location = worldData.current_location;
+      if (!location) throw new Error("Your campaign does not have a current location yet.");
+      currentLocationId = location.id;
+      locationChip.textContent = location.name;
+      const encounterResponse = await fetch(config.encountersUrl + "?campaign_id=" + worldData.campaign_id + "&location_id=" + currentLocationId);
+      let encounters = [];
+      if (encounterResponse.ok) {
+        const encounterData = await encounterResponse.json();
+        encounters = encounterData.encounters || [];
+      }
+      buildGame(worldData, encounters);
+    } catch (error) {
+      loadingEl.textContent = error.message;
+      setStatus(error.message);
+    }
+  }
+  initialize();
+})();
