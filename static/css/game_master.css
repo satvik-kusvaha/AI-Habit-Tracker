@@ -180,3 +180,7 @@
 .gm-location-card.is-selected{border-color:#83a9ed;background:#203352;box-shadow:0 0 0 1px #83a9ed55}
 .gm-location-card.is-selectable{cursor:pointer;transition:border-color .15s,background .15s}
 .gm-location-card.is-selectable:hover{border-color:#718fc2;background:#1d2d49}
+
+.gm-location-travel{margin-top:12px;padding:8px 10px;border:1px solid #5875a4;border-radius:7px;background:#2c4772;color:#edf4ff;font-size:9px;font-weight:900;letter-spacing:.8px;cursor:pointer}
+.gm-location-travel:hover:not(:disabled){background:#3b5f96;border-color:#91b3ed}
+.gm-location-travel:disabled{opacity:.55;cursor:default}
