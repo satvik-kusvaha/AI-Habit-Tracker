@@ -638,7 +638,8 @@ Rules:
 - Any new challenge that requires real-world work must remain a suggestion until the player discusses it or accepts a generated side quest.
 - Keep the narrative under 1,200 characters and the story summary under 500 characters.
 - The location must be a new, concrete place that naturally follows the previous chapter. Keep its name under 100 characters, description under 500 characters, and world_summary under 500 characters.
-- Use only one of these location_type values: settlement, wilderness, dungeon, landmark, region.
+- Classify every new location using exactly one environment type: grassland, desert, ocean, city, village, or boss_arena.
+- Choose the environment that best fits the actual place. Use boss_arena only for a dedicated boss-fight location.
 - Keep the tone adventurous, encouraging, and appropriate for a teen audience.
 - Do not make promises about real-world outcomes or deadlines.
 - Do not use graphic violence, sexual content, or frightening detail.
@@ -711,13 +712,13 @@ Rules:
     location_description = location.get("description")
     location_type = location.get("location_type")
     world_summary = location.get("world_summary")
-    allowed_location_types = {"settlement", "wilderness", "dungeon", "landmark", "region"}
+    allowed_location_types = {"grassland", "desert", "ocean", "city", "village", "boss_arena"}
     if not isinstance(location_name, str) or not location_name.strip():
         raise RuntimeError("The chapter location is missing its name.")
     if not isinstance(location_description, str) or not location_description.strip():
         raise RuntimeError("The chapter location is missing its description.")
     if location_type not in allowed_location_types:
-        location_type = "region"
+        location_type = "grassland"
     if not isinstance(world_summary, str) or not world_summary.strip():
         world_summary = story_summary
 
