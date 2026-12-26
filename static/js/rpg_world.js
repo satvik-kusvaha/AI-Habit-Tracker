@@ -274,12 +274,21 @@
       makeTransparentTexture(scene, "npc-clean", "npc-original");
       makeTransparentTexture(scene, "shop-clean", "shop-original");
 
-      // A simple layered platform gives the first hub a consistent walkable floor.
-      scene.add.rectangle(worldWidth/2, groundY+46, worldWidth, 100, 0x3d2b25).setDepth(2);
-      scene.add.rectangle(worldWidth/2, groundY, worldWidth, 22, 0x568d43).setDepth(3);
-      scene.add.rectangle(worldWidth/2, groundY+13, worldWidth, 5, 0x9ab85a).setDepth(3);
+      // Each environment gets a matching walkable surface and ground detail.
+      const floorPalette = {
+        grassland:[0x4a3928,0x568d43,0x9ab85a,0x654434,0x51382d],
+        desert:[0x9b673d,0xc99a5d,0xe4c17e,0xb17a48,0x98663e],
+        ocean:[0x9c794b,0xe1c58b,0xf3dfa9,0xb79561,0x9b794e],
+        city:[0x393d49,0x777b83,0xa7a9a9,0x555963,0x414550],
+        village:[0x3d2b25,0x568d43,0x9ab85a,0x654434,0x51382d],
+        boss_arena:[0x292735,0x625d6c,0x928b9b,0x464250,0x33303c]
+      };
+      const floor = floorPalette[environment] || floorPalette.grassland;
+      scene.add.rectangle(worldWidth/2, groundY+46, worldWidth, 100, floor[0]).setDepth(2);
+      scene.add.rectangle(worldWidth/2, groundY, worldWidth, 22, floor[1]).setDepth(3);
+      scene.add.rectangle(worldWidth/2, groundY+13, worldWidth, 5, floor[2]).setDepth(3);
       for (let x=0; x<worldWidth; x+=54) {
-        scene.add.rectangle(x+25, groundY+48, 48, 7, x%108===0 ? 0x654434 : 0x51382d).setDepth(3);
+        scene.add.rectangle(x+25, groundY+48, 48, 7, x%108===0 ? floor[3] : floor[4]).setDepth(3);
       }
       scene.characters = [];
       if (currentLocation.is_safe_hub) {
