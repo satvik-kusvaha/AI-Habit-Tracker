@@ -2683,6 +2683,54 @@ def game_master_world():
     })
 
 
+@app.route("/game-master/travel", methods=["POST"])
+@login_required
+def game_master_travel():
+    """Move the player's persistent campaign world state to an unlocked location."""
+    data = request.get_json(silent=True) or {}
+    location_id = data.get("location_id")
+    if isinstance(location_id, bool):
+        return jsonify({"error": "Choose a valid destination."}), 400
+    try:
+        location_id = int(location_id)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Choose a valid destination."}), 400
+
+    campaign = (
+        GameMasterCampaign.query
+        .filter_by(user_id=current_user.id, is_active=True)
+        .order_by(GameMasterCampaign.updated_at.desc())
+        .first()
+    )
+    if campaign is None:
+        return jsonify({"error": "No active campaign was found."}), 404
+
+    destination = GameMasterLocation.query.filter_by(
+        id=location_id,
+        campaign_id=campaign.id
+    ).first()
+    if destination is None:
+        return jsonify({"error": "That destination does not belong to your campaign."}), 404
+    if destination.status != "unlocked":
+        return jsonify({"error": "That location has not been unlocked yet."}), 403
+
+    world_state = GameMasterWorldState.query.filter_by(campaign_id=campaign.id).first()
+    if world_state is None:
+        return jsonify({"error": "Your campaign world has not been initialized."}), 409
+
+    world_state.current_location_id = destination.id
+    db.session.commit()
+    return jsonify({
+        "success": True,
+        "location": {
+            "id": destination.id,
+            "name": destination.name,
+            "description": destination.description,
+            "location_type": destination.location_type
+        }
+    })
+
+
 @app.route("/game-master/encounters", methods=["GET"])
 @login_required
 def game_master_encounters():
