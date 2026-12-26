@@ -2358,6 +2358,7 @@ def game_master_chat():
 
     chapter_event = None
     chapter_update = None
+    chapter_event_is_new = False
     campaign_memory = campaign_objective
 
     # If the backend has unlocked a chapter but its story transition has not
@@ -2425,6 +2426,7 @@ def game_master_chat():
                     narrative=chapter_update["narrative"],
                     story_summary=chapter_update["story_summary"]
                 )
+                chapter_event_is_new = True
                 campaign_memory += (
                     f"\n\nCURRENT CHAPTER {campaign.current_chapter}: "
                     f"{chapter_update['story_summary']}"
@@ -2433,6 +2435,57 @@ def game_master_chat():
                 # Story generation is retried on the next chat request. The
                 # already-unlocked chapter remains safely saved by Step 3.2.
                 app.logger.exception("Could not generate chapter transition")
+
+        # Older campaigns may already have a saved chapter narrative from
+        # before chapter locations were introduced. Generate only the missing
+        # location data instead of requiring the chapter itself to be new.
+        if (
+            chapter_event is not None
+            and chapter_update is None
+            and GameMasterLocation.query.filter_by(
+                campaign_id=campaign.id,
+                chapter_number=campaign.current_chapter
+            ).first() is None
+        ):
+            try:
+                completed_campaign_quests = (
+                    db.session.query(Quest.task_title)
+                    .join(
+                        GameMasterCampaignQuest,
+                        GameMasterCampaignQuest.quest_id == Quest.id
+                    )
+                    .join(
+                        QuestCompletion,
+                        QuestCompletion.quest_id == Quest.id
+                    )
+                    .filter(
+                        GameMasterCampaignQuest.campaign_id == campaign.id,
+                        GameMasterCampaignQuest.user_id == current_user.id,
+                        QuestCompletion.user_id == current_user.id
+                    )
+                    .distinct()
+                    .all()
+                )
+                completed_titles = [row[0] for row in completed_campaign_quests]
+                chapter_update = generate_campaign_chapter(
+                    campaign_title=campaign.title,
+                    story_premise=campaign.story_premise or "",
+                    campaign_objective=campaign_objective,
+                    chapter_number=campaign.current_chapter,
+                    completed_quest_titles=completed_titles,
+                    previous_story=(
+                        campaign_memory
+                        + "\\n\\nEXISTING CHAPTER NARRATIVE: "
+                        + chapter_event.story_summary
+                    )
+                )
+                # Keep the existing chapter text; this call supplies its
+                # missing destination and world-state details.
+            except Exception:
+                app.logger.exception(
+                    "Could not backfill location for existing chapter %s",
+                    campaign.current_chapter
+                )
 
     try:
         if needs_campaign_setup:
@@ -2457,7 +2510,7 @@ def game_master_chat():
                 campaign_summary=campaign_memory
             )
 
-        if chapter_update:
+        if chapter_update and chapter_event_is_new:
             assistant_message = (
                 f"📖 CHAPTER {campaign.current_chapter}: A NEW CHAPTER BEGINS\n\n"
                 f"{chapter_update['narrative']}\n\n"
@@ -2475,8 +2528,9 @@ def game_master_chat():
             db.session.flush()
 
         if chapter_event is not None and chapter_update is not None:
-            db.session.add(chapter_event)
-            db.session.flush()
+            if chapter_event_is_new:
+                db.session.add(chapter_event)
+                db.session.flush()
 
             # Create the chapter's new destination and make it the active
             # location, so chapter progression changes the actual RPG world.
