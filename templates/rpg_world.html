@@ -60,6 +60,8 @@
       encountersUrl: {{ url_for('game_master_encounters')|tojson }},
       npcInteractUrl: {{ url_for('game_master_npc_interact')|tojson }},
       battleUrl: {{ url_for('rpg_battle')|tojson }},
+      weaponInventoryUrl: {{ url_for('rpg_weapon_inventory')|tojson }},
+      armorInventoryUrl: {{ url_for('rpg_armor_inventory')|tojson }},
       campaignId: {{ campaign.id if campaign else 'null' }},
       playerName: {{ player.user.username|tojson }},
       playerLevel: {{ player.level|tojson }},
