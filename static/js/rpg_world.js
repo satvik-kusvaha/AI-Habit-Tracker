@@ -32,15 +32,35 @@
     canvas.height = source.height;
     const context = canvas.getContext("2d", { willReadFrequently: true });
     context.drawImage(source, 0, 0);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    const data = pixels.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      // Remove near-white Paint canvas pixels, but leave light interior artwork alone.
-      if (r > 242 && g > 242 && b > 242) data[i + 3] = 0;
-      else if (r > 225 && g > 225 && b > 225) data[i + 3] = Math.round(data[i + 3] * (255 - Math.min(r,g,b)) / 30);
+    const image = context.getImageData(0, 0, canvas.width, canvas.height);
+    const pixels = image.data;
+    const width = canvas.width, height = canvas.height;
+    const visited = new Uint8Array(width * height);
+    const queue = new Int32Array(width * height);
+    let head = 0, tail = 0;
+    const isBackground = index => {
+      const p = index * 4;
+      return pixels[p] > 225 && pixels[p + 1] > 225 && pixels[p + 2] > 225;
+    };
+    const add = index => {
+      if (index < 0 || index >= width * height || visited[index] || !isBackground(index)) return;
+      visited[index] = 1;
+      queue[tail++] = index;
+    };
+    // Flood-fill only pale pixels connected to the image edges. This removes
+    // the Paint canvas while preserving white details enclosed by the artwork.
+    for (let x = 0; x < width; x++) { add(x); add((height - 1) * width + x); }
+    for (let y = 0; y < height; y++) { add(y * width); add(y * width + width - 1); }
+    while (head < tail) {
+      const index = queue[head++];
+      pixels[index * 4 + 3] = 0;
+      const x = index % width;
+      if (x > 0) add(index - 1);
+      if (x < width - 1) add(index + 1);
+      if (index >= width) add(index - width);
+      if (index < width * (height - 1)) add(index + width);
     }
-    context.putImageData(pixels, 0, 0);
+    context.putImageData(image, 0, 0);
     scene.textures.addCanvas(key, canvas);
   }
   function showCharacter(character) {
