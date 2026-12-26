@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adventure World | Productivity RPG</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/rpg_world.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+</head>
+<body class="world-page">
+  <main class="world-shell">
+    <header class="world-topbar">
+      <div><span class="world-kicker">PRODUCTIVITY RPG</span><h1>{{ campaign.title if campaign else "Adventure Hub" }}</h1></div>
+      <div class="world-player-summary">
+        <span>{{ player.user.username }}</span>
+        <span>LV. {{ player.level }}</span>
+        <span>HP {{ player.health }}/{{ player.max_health }}</span>
+      </div>
+    </header>
+
+    <section class="world-game-frame" aria-label="Interactive RPG world">
+      <div id="rpg-world-game" class="world-game"></div>
+      <div class="world-location-chip" id="worldLocationChip">{{ campaign_location.name if campaign_location else "The Crossroads" }}</div>
+      <div class="world-help">MOVE: A / D or ← / → &nbsp; JUMP: SPACE &nbsp; INTERACT: E</div>
+      <div class="world-loading" id="worldLoading">Loading your world...</div>
+    </section>
+
+    <section class="world-controls">
+      <div class="world-status" id="worldStatus" aria-live="polite">Explore the hub. Walk close to a character and press E.</div>
+      <div class="world-shortcuts">
+        <a href="{{ url_for('rpg') }}" class="world-shortcut" id="worldHubLink">Refresh World</a>
+        <a href="{{ url_for('game_master_page') }}" class="world-shortcut">Campaign Journal</a>
+        <a href="{{ url_for('rpg_weapon_inventory') }}" class="world-shortcut">Weapons</a>
+        <a href="{{ url_for('rpg_armor_inventory') }}" class="world-shortcut">Armor</a>
+        <a href="{{ url_for('rpg_heal') }}" class="world-shortcut">Heal</a>
+        {% if active_battle %}<a href="{{ url_for('rpg_battle_page') }}" class="world-shortcut">Resume Battle</a>{% endif %}
+        <a href="{{ url_for('dashboard') }}" class="world-shortcut">Dashboard</a>
+      </div>
+    </section>
+
+    <section class="world-interaction" id="worldInteraction" hidden>
+      <div class="world-interaction-heading">
+        <div><span class="world-kicker" id="interactionType">CHARACTER</span><h2 id="interactionName">Character</h2></div>
+        <button type="button" id="interactionClose" aria-label="Close interaction">×</button>
+      </div>
+      <p id="interactionDescription"></p>
+      <div id="interactionConversation" class="world-conversation" aria-live="polite"></div>
+      <form id="interactionForm" class="world-interaction-form">
+        <input id="interactionInput" maxlength="500" placeholder="Ask a question..." autocomplete="off">
+        <button type="submit">Send</button>
+      </form>
+      <div class="world-interaction-actions" id="interactionActions"></div>
+    </section>
+  </main>
+
+  <script>
+    window.RPG_WORLD_CONFIG = {
+      worldUrl: {{ url_for('game_master_world')|tojson }},
+      encountersUrl: {{ url_for('game_master_encounters')|tojson }},
+      npcInteractUrl: {{ url_for('game_master_npc_interact')|tojson }},
+      battleUrl: {{ url_for('rpg_battle')|tojson }},
+      campaignId: {{ campaign.id if campaign else 'null' }},
+      playerName: {{ player.user.username|tojson }},
+      playerLevel: {{ player.level|tojson }},
+      assets: {
+        background: {{ url_for('static', filename='assets/img/game_world/backgrounds/hub_background.png')|tojson }},
+        player: {{ url_for('static', filename='assets/img/game_world/characters/player.png')|tojson }},
+        npc: {{ url_for('static', filename='assets/img/game_world/characters/npc_placeholder.png')|tojson }},
+        shop: {{ url_for('static', filename='assets/img/game_world/buildings/shop.png')|tojson }}
+      }
+    };
+  </script>
+  <script src="{{ url_for('static', filename='js/rpg_world.js') }}"></script>
+</body>
+</html>
