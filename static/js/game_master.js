@@ -101,6 +101,34 @@
                 });
             }
             card.append(title, environment, description, meta);
+            if (location.status !== "locked") {
+                const travel = document.createElement("button");
+                travel.type = "button";
+                travel.className = "gm-location-travel";
+                travel.textContent = location.is_current ? "CURRENT AREA" : "TRAVEL HERE";
+                travel.disabled = Boolean(location.is_current);
+                travel.addEventListener("click", async event => {
+                    event.stopPropagation();
+                    if (location.is_current) return;
+                    travel.disabled = true;
+                    travel.textContent = "TRAVELING...";
+                    try {
+                        const response = await fetch(window.GAME_MASTER_CONFIG.travelUrl, {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({location_id: location.id})
+                        });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.error || "Could not travel to that location.");
+                        window.location.href = window.GAME_MASTER_CONFIG.rpgUrl;
+                    } catch (error) {
+                        travel.disabled = false;
+                        travel.textContent = "TRY AGAIN";
+                        worldStatus.textContent = error.message;
+                    }
+                });
+                card.appendChild(travel);
+            }
             locationsContainer.appendChild(card);
         });
 
