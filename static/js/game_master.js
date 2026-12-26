@@ -48,12 +48,15 @@
             loadEncounters();
             const tag = document.createElement("span");
             tag.className = "gm-current-tag";
-            tag.textContent = "CURRENT LOCATION";
+            tag.textContent = "CURRENT LOCATION · CHAPTER " + world.current_chapter;
+            const environment = document.createElement("span");
+            environment.className = "gm-location-environment";
+            environment.textContent = String(world.current_location.location_type || "grassland").replace("_", " ").toUpperCase();
             const title = document.createElement("h3");
             title.textContent = world.current_location.name;
             const description = document.createElement("p");
             description.textContent = world.current_location.description;
-            currentLocation.append(tag, title, description);
+            currentLocation.append(tag, environment, title, description);
         } else {
             const empty = document.createElement("p");
             empty.className = "gm-world-empty";
@@ -67,11 +70,14 @@
             card.className = "gm-location-card" + (location.status === "locked" ? " is-locked" : "");
             const title = document.createElement("h3");
             title.textContent = (location.status === "locked" ? "🔒 " : "📍 ") + location.name;
+            const environment = document.createElement("span");
+            environment.className = "gm-location-environment";
+            environment.textContent = String(location.location_type || "grassland").replace("_", " ").toUpperCase();
             const description = document.createElement("p");
             description.textContent = location.description;
             const meta = document.createElement("span");
             meta.className = "gm-location-meta";
-            meta.textContent = location.is_current ? "Current location" :
+            meta.textContent = location.is_current ? "Current location · Chapter " + location.chapter_number :
                 (location.status === "locked" ? "Locked · Chapter " : "Discovered · Chapter ") +
                 location.chapter_number;
             if (location.status !== "locked") {
@@ -94,7 +100,7 @@
                     }
                 });
             }
-            card.append(title, description, meta);
+            card.append(title, environment, description, meta);
             locationsContainer.appendChild(card);
         });
 
