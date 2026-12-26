@@ -183,6 +183,57 @@
     requestNpcAdvice(message);
   });
   document.getElementById("interactionClose").addEventListener("click", () => { panel.hidden = true; selectedCharacter = null; });
+  function normalizeEnvironment(type, safeHub = false) {
+    const allowed = ["grassland", "desert", "ocean", "city", "village", "boss_arena"];
+    return allowed.includes(type) ? type : (safeHub ? "village" : "grassland");
+  }
+  function drawEnvironmentBackground(type, width, height) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    const palettes = {
+      grassland:["#83c7ee","#d8efff","#5b9b50","#39713d","#4e8d43"],
+      desert:["#f2bd79","#ffe5b7","#dca45f","#b97843","#c48a4c"],
+      ocean:["#65b9df","#d6f2ff","#258bb0","#176783","#e4c27d"],
+      city:["#8299b5","#d6dce8","#59677d","#39465b","#626b78"],
+      village:["#8dc9e9","#e4f3ff","#6a9e58","#477b43","#5b9148"],
+      boss_arena:["#4d526f","#9290a9","#514d61","#302d3b","#62586b"]
+    };
+    const p = palettes[type] || palettes.grassland;
+    const sky = ctx.createLinearGradient(0,0,0,610);
+    sky.addColorStop(0,p[0]); sky.addColorStop(1,p[1]);
+    ctx.fillStyle=sky; ctx.fillRect(0,0,width,height);
+    ctx.fillStyle=type==="boss_arena" ? "#e7d6c0" : "#fff0b5";
+    ctx.fillRect(1510,85,72,72);
+    if(type==="ocean"){
+      ctx.fillStyle="#d7f4ff";ctx.fillRect(0,350,width,12);
+      ctx.fillStyle=p[2];ctx.fillRect(0,362,width,248);
+      for(let x=0;x<width;x+=110){ctx.fillStyle="#8bd3e5";ctx.fillRect(x,390+(x%3)*13,70,5);ctx.fillStyle="#d8f1e9";ctx.fillRect(x+28,455+(x%4)*9,45,4);}
+    } else {
+      ctx.fillStyle=p[2];ctx.beginPath();ctx.moveTo(0,500);
+      for(let x=0;x<=width;x+=100)ctx.lineTo(x,455+Math.sin(x/180)*38);
+      ctx.lineTo(width,610);ctx.lineTo(0,610);ctx.closePath();ctx.fill();
+      ctx.fillStyle=p[3];ctx.beginPath();ctx.moveTo(0,555);
+      for(let x=0;x<=width;x+=90)ctx.lineTo(x,520+Math.sin(x/145+1)*25);
+      ctx.lineTo(width,610);ctx.lineTo(0,610);ctx.closePath();ctx.fill();
+      if(type==="city"){
+        for(let x=30;x<width;x+=145){const h=100+(x*17%190),w=90+(x*7%35);ctx.fillStyle=x%2?"#53627b":"#68758b";ctx.fillRect(x,550-h,w,h);ctx.fillStyle="#f4d89a";for(let wy=565-h;wy<535;wy+=28)for(let wx=x+14;wx<x+w-8;wx+=25)ctx.fillRect(wx,wy,9,12);}
+      } else if(type==="village"){
+        for(let x=100;x<width;x+=360){ctx.fillStyle="#f1d6a4";ctx.fillRect(x,405,170,150);ctx.fillStyle="#914f43";ctx.beginPath();ctx.moveTo(x-18,410);ctx.lineTo(x+85,320);ctx.lineTo(x+188,410);ctx.closePath();ctx.fill();ctx.fillStyle="#76503b";ctx.fillRect(x+68,470,38,85);ctx.fillStyle="#9fc7d5";ctx.fillRect(x+22,440,35,32);ctx.fillRect(x+118,440,30,32);}
+      } else if(type==="desert"){
+        ctx.fillStyle="#a66c38";ctx.fillRect(250,390,22,170);ctx.fillRect(220,425,82,18);ctx.fillStyle="#b87940";ctx.beginPath();ctx.moveTo(950,550);ctx.lineTo(1100,360);ctx.lineTo(1250,550);ctx.closePath();ctx.fill();
+      } else if(type==="boss_arena"){
+        for(let x=120;x<width;x+=390){ctx.fillStyle="#777184";ctx.fillRect(x,270,62,300);ctx.fillStyle="#aaa3ad";ctx.fillRect(x-12,255,86,24);}ctx.fillStyle="#292735";ctx.fillRect(0,570,width,40);
+      } else {
+        for(let x=80;x<width;x+=170){ctx.fillStyle="#2d673b";ctx.fillRect(x,465,22,105);ctx.fillRect(x-20,440,62,30);ctx.fillRect(x-12,415,46,28);}
+      }
+    }
+    ctx.fillStyle=p[4];ctx.fillRect(0,610,width,110);
+    ctx.fillStyle=type==="ocean"?"#f0d59a":(type==="boss_arena"||type==="city"?"#55505b":p[3]);
+    ctx.fillRect(0,610,width,18);
+    for(let x=0;x<width;x+=56){ctx.fillStyle=type==="ocean"?"#c6a66e":(type==="boss_arena"||type==="city"?"#77717a":p[2]);ctx.fillRect(x+8,650+(x%3)*8,34,5);}
+    return canvas;
+  }
   function buildGame(world, encounters) {
     if (!window.Phaser) {
       loadingEl.textContent = "The game engine could not load. Check your internet connection and refresh.";
@@ -206,13 +257,19 @@
     function create() {
       const scene = this;
       gameScene = scene;
-      const destinationCount = (world?.locations || []).filter(location =>
-        location.status === "unlocked" && !location.is_current
-      ).length;
-      const worldWidth = Math.max(1900, 1580 + destinationCount * 170), worldHeight = 720, groundY = 610;
+      const currentLocation = world?.current_location || {};
+      const environment = normalizeEnvironment(currentLocation.location_type, currentLocation.is_safe_hub);
+      const destinations = (world?.locations || []).filter(location => location.status === "unlocked" && !location.is_current);
+      const worldWidth = Math.max(1900, 1750 + destinations.length * 110), worldHeight = 720, groundY = 610;
       scene.physics.world.setBounds(0, 0, worldWidth, worldHeight);
-      const bg = scene.add.image(0, 0, "hub-bg").setOrigin(0,0);
-      bg.setDisplaySize(worldWidth, worldHeight).setScrollFactor(0);
+      const backgroundCanvas = currentLocation.is_safe_hub ? null : drawEnvironmentBackground(environment, worldWidth, worldHeight);
+      if (backgroundCanvas) {
+        scene.textures.addCanvas("active-location-bg", backgroundCanvas);
+        scene.add.image(0, 0, "active-location-bg").setOrigin(0,0).setDepth(0);
+      } else {
+        const bg = scene.add.image(0, 0, "hub-bg").setOrigin(0,0);
+        bg.setDisplaySize(worldWidth, worldHeight).setScrollFactor(0).setDepth(0);
+      }
       makeTransparentTexture(scene, "player-clean", "player-original");
       makeTransparentTexture(scene, "npc-clean", "npc-original");
       makeTransparentTexture(scene, "shop-clean", "shop-original");
@@ -224,14 +281,17 @@
       for (let x=0; x<worldWidth; x+=54) {
         scene.add.rectangle(x+25, groundY+48, 48, 7, x%108===0 ? 0x654434 : 0x51382d).setDepth(3);
       }
-      const shop = scene.add.image(280, groundY-5, "shop-clean").setDisplaySize(230, 230).setDepth(4);
-      shop.setInteractive({ useHandCursor: true });
-      const shopCharacter = {id:"village-shop", name:"Village Shop", type:"shop", description:"Browse the equipment you already own and manage your loadout.", x:280, sprite:shop};
-      scene.characters = [shopCharacter];
-      shop.on("pointerdown", () => showCharacter(shopCharacter));
-      scene.add.text(280, groundY-140, "SHOP", {fontFamily:"Arial",fontSize:"18px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(6);
+      scene.characters = [];
+      if (currentLocation.is_safe_hub) {
+        const shop = scene.add.image(280, groundY-5, "shop-clean").setDisplaySize(230, 230).setDepth(4);
+        shop.setInteractive({ useHandCursor: true });
+        const shopCharacter = {id:"village-shop", name:"Village Shop", type:"shop", description:"Browse the equipment you already own and manage your loadout.", x:280, sprite:shop};
+        scene.characters.push(shopCharacter);
+        shop.on("pointerdown", () => showCharacter(shopCharacter));
+        scene.add.text(280, groundY-140, "SHOP", {fontFamily:"Arial",fontSize:"18px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(6);
+      }
 
-      const player = scene.physics.add.sprite(640, groundY-65, "player-clean");
+      const player = scene.physics.add.sprite(950, groundY-65, "player-clean");
       player.setDisplaySize(92, 112).setDepth(8).setCollideWorldBounds(true);
       player.body.setSize(45, 90).setOffset(player.width/2-22, player.height-90);
       player.setBounce(0);
@@ -244,11 +304,8 @@
       scene.nearby = null;
       scene.characters = scene.characters || [];
 
-      const destinations = (world?.locations || []).filter(location =>
-        location.status === "unlocked" && !location.is_current
-      );
       destinations.forEach((destination, index) => {
-        const x = 1580 + index * 170;
+        const x = destination.is_safe_hub ? 350 : 1630 + index * 110;
         const y = groundY - 48;
         const glow = scene.add.circle(x, y, 37, 0x38f06b, 0.22).setDepth(5);
         const outer = scene.add.circle(x, y, 29, 0x35e65d, 0.95).setDepth(6);
@@ -269,7 +326,7 @@
       const entries = encounters || [];
       const npcEntries = entries.filter(e => e.type === "npc");
       const combatEntries = entries.filter(e => e.is_combatant);
-      const placements = [850, 1080, 1330, 1570, 1760];
+      const placements = [570, 760, 1040, 1260, 1450, 1530];
       [...npcEntries, ...combatEntries].forEach((entry,index) => {
         const x = placements[index % placements.length];
         const sprite = scene.add.image(x, groundY-50, "npc-clean").setDisplaySize(76, 94).setDepth(7);
@@ -301,9 +358,9 @@
       scene.input.keyboard.on("keydown-SPACE", () => {
         if (player.body.blocked.down || player.body.touching.down) player.setVelocityY(-480);
       });
-      scene.add.text(28, 30, "THE CROSSROADS", {fontFamily:"Arial",fontSize:"20px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:5}).setScrollFactor(0).setDepth(20);
+      locationChip.textContent = "CHAPTER " + (world?.current_chapter || 1) + " · " + (currentLocation.name || "The Crossroads") + " · " + environment.replace("_", " ").toUpperCase();
       loadingEl.hidden = true;
-      setStatus("Use A/D or the arrow keys to move. Press E near a character to interact.");
+      setStatus("Explore " + (currentLocation.name || "The Crossroads") + ". Find a portal to travel between discovered locations.");
     }
     function update() {
       if (!this.player) return;
@@ -321,7 +378,7 @@
       if (nearest && nearestDistance < 125) {
         this.nearby = nearest;
         setStatus("Press E to interact with " + nearest.name + ".");
-      } else setStatus("Explore the hub. Walk close to a character and press E.");
+      } else setStatus("Explore this area. Walk close to a character or portal and press E.");
     }
   }
   async function initialize() {
@@ -337,7 +394,7 @@
       const location = worldData.current_location;
       if (!location) throw new Error("Your campaign does not have a current location yet.");
       currentLocationId = location.id;
-      locationChip.textContent = location.name;
+      locationChip.textContent = "CHAPTER " + worldData.current_chapter + " · " + location.name;
       const encounterResponse = await fetch(config.encountersUrl + "?campaign_id=" + worldData.campaign_id + "&location_id=" + currentLocationId);
       let encounters = [];
       if (encounterResponse.ok) {
