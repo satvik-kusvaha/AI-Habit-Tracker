@@ -1084,7 +1084,7 @@ def rpg():
     ).order_by(RPGBattle.id.desc()).first()
 
     return render_template(
-        "rpg.html",
+        "rpg_world.html",
         player=player,
         campaign=campaign,
         campaign_location=campaign_location,
