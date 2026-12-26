@@ -2767,7 +2767,9 @@ def game_master_encounters():
     db.session.commit()
 
     encounters = GameMasterEncounter.query.filter_by(
-        campaign_id=campaign.id, chapter_number=campaign.current_chapter, location_id=location.id
+        campaign_id=campaign.id,
+        chapter_number=location.chapter_number,
+        location_id=location.id
     ).order_by(GameMasterEncounter.encounter_type.asc(), GameMasterEncounter.id.asc()).all()
     return jsonify({
         "success": True,
