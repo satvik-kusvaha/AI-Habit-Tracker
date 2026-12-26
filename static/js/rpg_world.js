@@ -145,9 +145,8 @@
       player.setDisplaySize(92, 112).setDepth(8).setCollideWorldBounds(true);
       player.body.setSize(45, 90).setOffset(player.width/2-22, player.height-90);
       player.setBounce(0);
-      scene.physics.add.existing(player);
       scene.player = player;
-      scene.ground = scene.add.rectangle(worldWidth/2, groundY+58, worldWidth, 24, 0x000000, 0);
+      scene.ground = scene.add.rectangle(worldWidth/2, groundY+12, worldWidth, 24, 0x000000, 0).setVisible(false);
       scene.physics.add.existing(scene.ground, true);
       scene.physics.add.collider(player, scene.ground);
       scene.cursors = scene.input.keyboard.createCursorKeys();
@@ -168,7 +167,6 @@
         sprite.setInteractive({useHandCursor:true});
         sprite.on("pointerdown", () => showCharacter(character));
       });
-      scene.physics.add.collider(player, scene.ground);
       scene.cameras.main.setBounds(0,0,worldWidth,640);
       scene.cameras.main.startFollow(player, true, .08, .08);
       scene.cameras.main.setDeadzone(300, 180);
@@ -204,7 +202,12 @@
   }
   async function initialize() {
     try {
-      const worldResponse = await fetch(config.worldUrl + (config.campaignId ? "?campaign_id=" + config.campaignId : ""));
+      if (!config.campaignId) {
+        locationChip.textContent = "The Crossroads";
+        buildGame(null, []);
+        return;
+      }
+      const worldResponse = await fetch(config.worldUrl + "?campaign_id=" + config.campaignId);
       if (!worldResponse.ok) throw new Error("Your campaign world could not be loaded.");
       worldData = await worldResponse.json();
       const location = worldData.current_location;
