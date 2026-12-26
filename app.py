@@ -2475,7 +2475,7 @@ def game_master_chat():
                     completed_quest_titles=completed_titles,
                     previous_story=(
                         campaign_memory
-                        + "\\n\\nEXISTING CHAPTER NARRATIVE: "
+                        + "\n\nEXISTING CHAPTER NARRATIVE: "
                         + chapter_event.story_summary
                     )
                 )
