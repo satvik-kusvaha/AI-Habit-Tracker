@@ -2823,11 +2823,16 @@ def game_master_npc_interact():
     encounter = GameMasterEncounter.query.filter_by(
         id=encounter_id,
         campaign_id=campaign.id,
-        chapter_number=campaign.current_chapter,
         encounter_type="npc"
     ).first()
     if encounter is None:
-        return jsonify({"error": "That NPC is not part of your current chapter."}), 404
+        return jsonify({"error": "That NPC is not part of this campaign."}), 404
+    npc_location = GameMasterLocation.query.filter_by(
+        id=encounter.location_id,
+        campaign_id=campaign.id
+    ).first()
+    if npc_location is None or npc_location.status != "unlocked":
+        return jsonify({"error": "That NPC's location is not currently accessible."}), 403
     if encounter.is_combatant or encounter.status == "locked":
         return jsonify({"error": "This NPC is not currently available for conversation."}), 403
 
