@@ -395,13 +395,21 @@
       if (!location) throw new Error("Your campaign does not have a current location yet.");
       currentLocationId = location.id;
       locationChip.textContent = "CHAPTER " + worldData.current_chapter + " · " + location.name;
-      const encounterResponse = await fetch(config.encountersUrl + "?campaign_id=" + worldData.campaign_id + "&location_id=" + currentLocationId);
-      let encounters = [];
-      if (encounterResponse.ok) {
-        const encounterData = await encounterResponse.json();
-        encounters = encounterData.encounters || [];
+      let encounterResponse = await fetch(config.encountersUrl + "?campaign_id=" + worldData.campaign_id + "&location_id=" + currentLocationId);
+      let encounterData = encounterResponse.ok ? await encounterResponse.json() : null;
+      if (encounterResponse.ok && !encounterData.generated) {
+        setStatus("The Game Master is preparing this area's inhabitants...");
+        const generatedResponse = await fetch(config.generateEncountersUrl, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({campaign_id: worldData.campaign_id, location_id: currentLocationId})
+        });
+        const generatedData = await generatedResponse.json();
+        if (!generatedResponse.ok) throw new Error(generatedData.error || "Could not generate this area's encounters.");
+        encounterResponse = await fetch(config.encountersUrl + "?campaign_id=" + worldData.campaign_id + "&location_id=" + currentLocationId);
+        encounterData = encounterResponse.ok ? await encounterResponse.json() : null;
       }
-      buildGame(worldData, encounters);
+      buildGame(worldData, encounterData?.encounters || []);
     } catch (error) {
       loadingEl.textContent = error.message;
       setStatus(error.message);
