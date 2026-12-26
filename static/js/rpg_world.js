@@ -112,6 +112,15 @@
       if (!conversationStarted) requestNpcAdvice("Give me one practical piece of advice that will help me make progress toward my main goal.", true);
     } else {
       form.hidden = true;
+      if (character.type === "shop") {
+        [["Open Weapon Inventory", config.weaponInventoryUrl], ["Open Armor Inventory", config.armorInventoryUrl]].forEach(([label, href]) => {
+          const link = document.createElement("a");
+          link.className = "world-shortcut";
+          link.href = href;
+          link.textContent = label;
+          actionsEl.appendChild(link);
+        });
+      }
     }
   }
   async function requestNpcAdvice(message, opening = false) {
@@ -179,7 +188,9 @@
       }
       const shop = scene.add.image(280, groundY-5, "shop-clean").setDisplaySize(230, 230).setDepth(4);
       shop.setInteractive({ useHandCursor: true });
-      shop.on("pointerdown", () => showCharacter({name:"Village Shop",type:"shop",description:"The village shop is a placeholder for the existing inventory and equipment systems."}));
+      const shopCharacter = {id:"village-shop", name:"Village Shop", type:"shop", description:"Browse the equipment you already own and manage your loadout.", x:280, sprite:shop};
+      scene.characters = [shopCharacter];
+      shop.on("pointerdown", () => showCharacter(shopCharacter));
       scene.add.text(280, groundY-140, "SHOP", {fontFamily:"Arial",fontSize:"18px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(6);
 
       const player = scene.physics.add.sprite(640, groundY-65, "player-clean");
@@ -193,7 +204,7 @@
       scene.cursors = scene.input.keyboard.createCursorKeys();
       scene.keys = scene.input.keyboard.addKeys("A,D,E,SPACE");
       scene.nearby = null;
-      scene.characters = [];
+      scene.characters = scene.characters || [];
 
       const entries = (encounters || []).filter(e => e.status !== "locked");
       const npcEntries = entries.filter(e => e.type === "npc");
