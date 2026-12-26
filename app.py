@@ -3396,7 +3396,7 @@ def game_master_generate_encounters():
             encounter = GameMasterEncounter(
                 campaign_id=campaign.id,
                 location_id=location.id,
-                chapter_number=campaign.current_chapter,
+                chapter_number=location.chapter_number,
                 encounter_key=item["encounter_key"],
                 name=item["name"],
                 encounter_type=item["encounter_type"],
