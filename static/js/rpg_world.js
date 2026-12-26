@@ -94,9 +94,17 @@
     actionsEl.replaceChildren();
     form.hidden = character.type !== "npc" || character.is_combatant;
     if (character.is_combatant) {
+      if (character.status === "locked") {
+        appendConversation("assistant", "This encounter is locked. Progress through the current chapter to unlock it.");
+        return;
+      }
+      if (character.status === "defeated" && !character.is_repeatable) {
+        appendConversation("assistant", "This encounter has already been defeated.");
+        return;
+      }
       const fight = document.createElement("button");
       fight.type = "button";
-      fight.textContent = "Start Battle";
+      fight.textContent = character.status === "defeated" ? "Fight Again" : "Start Battle";
       fight.addEventListener("click", () => {
         const battleForm = document.createElement("form");
         battleForm.method = "POST";
@@ -255,14 +263,26 @@
         outer.on("pointerdown", () => showCharacter(portal));
       });
 
-      const entries = (encounters || []).filter(e => e.status !== "locked");
+      const entries = encounters || [];
       const npcEntries = entries.filter(e => e.type === "npc");
       const combatEntries = entries.filter(e => e.is_combatant);
       const placements = [850, 1080, 1330, 1570, 1760];
       [...npcEntries, ...combatEntries].forEach((entry,index) => {
         const x = placements[index % placements.length];
         const sprite = scene.add.image(x, groundY-50, "npc-clean").setDisplaySize(76, 94).setDepth(7);
-        const label = scene.add.text(x, groundY-116, entry.name, {fontFamily:"Arial",fontSize:"15px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(9);
+        const tint = entry.status === "locked" ? 0x777777 :
+          entry.type === "npc" ? 0x9dffb0 :
+          entry.type === "boss" ? 0xd5a2ff :
+          entry.type === "miniboss" ? 0xffbd70 : 0xff9999;
+        sprite.setTint(tint);
+        if (entry.status === "defeated") sprite.setAlpha(entry.is_repeatable ? 0.85 : 0.5);
+        const typeLabel = entry.status === "locked" ? "LOCKED" :
+          entry.status === "defeated" ? (entry.is_repeatable ? "DEFEATED · REPEATABLE" : "DEFEATED") :
+          entry.type.toUpperCase();
+        const label = scene.add.text(x, groundY-124, entry.name + "\\n" + typeLabel, {
+          fontFamily:"Arial",fontSize:"13px",fontStyle:"bold",color:"#ffffff",
+          stroke:"#172033",strokeThickness:4,align:"center"
+        }).setOrigin(.5).setDepth(9);
         const character = {...entry, x, sprite, label};
         scene.characters.push(character);
         sprite.setInteractive({useHandCursor:true});
