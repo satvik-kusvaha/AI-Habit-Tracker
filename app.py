@@ -3424,14 +3424,14 @@ def game_master_generate_encounters():
         # rather than the placeholder count used before encounters existed.
         rpg_objective = GameMasterChapterObjective.query.filter_by(
             campaign_id=campaign.id,
-            chapter_number=campaign.current_chapter,
+            chapter_number=location.chapter_number,
             objective_type="rpg"
         ).first()
         combatant_count = sum(1 for encounter in encounters if encounter.is_combatant)
         if rpg_objective is None:
             rpg_objective = GameMasterChapterObjective(
                 campaign_id=campaign.id,
-                chapter_number=campaign.current_chapter,
+                chapter_number=location.chapter_number,
                 objective_key="defeat_chapter_encounters",
                 objective_type="rpg",
                 title="Defeat the chapter's encounters",
