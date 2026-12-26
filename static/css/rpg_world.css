@@ -1,0 +1,34 @@
+.world-page{min-height:100vh;background:#101522;color:#f4f6fb;padding:24px 16px 50px;font-family:Arial,sans-serif}
+.world-shell{width:min(1400px,100%);margin:0 auto}
+.world-topbar{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:16px}
+.world-topbar h1{font-size:clamp(18px,3vw,28px);margin:7px 0;color:#fff}
+.world-kicker{font-size:10px;font-weight:800;letter-spacing:2px;color:#91b4f2}
+.world-player-summary{display:flex;flex-wrap:wrap;gap:9px}
+.world-player-summary span,.world-shortcut{padding:10px 12px;border:1px solid #394966;border-radius:8px;background:#1a263a;color:#e8efff;font-size:11px;font-weight:700}
+.world-game-frame{position:relative;border:4px solid #273650;border-radius:12px;overflow:hidden;background:#182a3c;box-shadow:0 18px 50px #0007}
+.world-game{width:100%;aspect-ratio:16/9;min-height:320px;max-height:720px}
+.world-game canvas{display:block;width:100%!important;height:100%!important;image-rendering:pixelated}
+.world-location-chip{position:absolute;top:14px;left:14px;padding:9px 12px;border-radius:7px;background:#101827dd;border:1px solid #7186a8;color:white;font-size:11px;font-weight:800;pointer-events:none}
+.world-help{position:absolute;right:12px;bottom:12px;padding:8px 10px;border-radius:6px;background:#101827dd;color:#e6edfb;font-size:10px;pointer-events:none}
+.world-loading{position:absolute;inset:0;display:grid;place-items:center;background:#111827;color:#fff;font-size:13px;z-index:2}
+.world-loading[hidden]{display:none}
+.world-controls{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px}
+.world-status{font-size:12px;color:#b7c7df}
+.world-shortcuts{display:flex;flex-wrap:wrap;gap:8px}
+.world-shortcut{text-decoration:none;transition:background .15s,border-color .15s}
+.world-shortcut:hover{background:#2a3d5e;border-color:#7fa2df}
+.world-interaction{margin-top:16px;padding:18px;border:1px solid #405579;border-radius:12px;background:#172338;box-shadow:0 12px 32px #0005}
+.world-interaction[hidden]{display:none}
+.world-interaction-heading{display:flex;justify-content:space-between;align-items:center}
+.world-interaction-heading h2{font-size:19px;margin:5px 0 10px}
+.world-interaction-heading button{border:0;background:transparent;color:#fff;font-size:26px;cursor:pointer}
+.world-interaction>p{font-size:12px;line-height:1.6;color:#c0cde1}
+.world-conversation{max-height:230px;overflow:auto;margin:12px 0;display:grid;gap:8px}
+.world-chat-line{padding:10px 12px;border-radius:8px;background:#22334e;color:#e8efff;font-size:12px;line-height:1.6;white-space:pre-wrap}
+.world-chat-line.user{background:#304d78}
+.world-interaction-form{display:flex;gap:8px}
+.world-interaction-form input{flex:1;min-width:0;padding:11px;border:1px solid #536887;border-radius:7px;background:#0f1929;color:white}
+.world-interaction-form button,.world-interaction-actions button{padding:10px 14px;border:0;border-radius:7px;background:#557fc5;color:white;font-weight:800;cursor:pointer}
+.world-interaction-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.world-interaction-actions:empty,.world-interaction-form[hidden]{display:none}
+@media(max-width:650px){.world-page{padding:12px 8px 30px}.world-topbar{align-items:flex-start;flex-direction:column}.world-game{min-height:300px}.world-help{left:8px;right:8px;text-align:center;font-size:8px}.world-controls{align-items:flex-start;flex-direction:column}.world-shortcuts{width:100%}.world-shortcut{flex:1;text-align:center}}
