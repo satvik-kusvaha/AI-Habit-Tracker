@@ -2624,9 +2624,12 @@ def game_master_chat():
                 db.session.flush()
 
                 starting_data = campaign_setup["starting_location"]
+                starting_area_name = starting_data["name"]
+                if starting_area_name.strip().lower() == "the crossroads":
+                    starting_area_name = "Beyond the Crossroads"
                 starting_area = GameMasterLocation(
                     campaign_id=campaign.id, chapter_number=1,
-                    name=starting_data["name"],
+                    name=starting_area_name,
                     description=starting_data["description"],
                     location_type=starting_data["location_type"],
                     status="unlocked", is_safe_hub=False
