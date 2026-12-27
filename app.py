@@ -3813,9 +3813,9 @@ def game_master_accept_quest():
             chapter_number=campaign.current_chapter,
             objective_key="complete_campaign_quests",
             objective_type="real_world",
-            title="Complete campaign side quests",
-            description="Complete the real-world quests assigned by the Game Master.",
-            required_count=3,
+            title="Complete this area's real-world quests",
+            description="Complete every campaign quest you accept for this area.",
+            required_count=1,
             completed_count=0
         )
         db.session.add(objective)
@@ -3826,6 +3826,9 @@ def game_master_accept_quest():
         quest_id=new_quest.id,
         user_id=current_user.id
     ))
+    objective.required_count = max(
+        1, GameMasterObjectiveQuest.query.filter_by(objective_id=objective.id).count() + 1
+    )
     if npc_encounter is not None and npc_state is not None:
         active_offer = npc_state.get("npc_opportunity")
         if isinstance(active_offer, dict):
