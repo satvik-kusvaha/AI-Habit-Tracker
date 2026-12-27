@@ -2364,6 +2364,14 @@ def game_master_chat():
                 + " (" + saved_location.location_type + "). "
                 + saved_location.description
             )
+    known_locations = GameMasterLocation.query.filter_by(
+        campaign_id=campaign.id
+    ).order_by(GameMasterLocation.chapter_number.asc(), GameMasterLocation.id.asc()).all()
+    if known_locations:
+        campaign_memory += "\n\nKNOWN CAMPAIGN LOCATIONS: " + "; ".join(
+            f"{location.name} ({location.location_type})"
+            for location in known_locations
+        )
     # Existing campaigns created before structured setup have no premise or objective.
     needs_campaign_setup = is_new_campaign or (
         not campaign.story_premise and not campaign.summary
