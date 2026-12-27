@@ -337,7 +337,8 @@
       scene.characters = scene.characters || [];
 
       destinations.forEach((destination, index) => {
-        const x = destination.is_safe_hub ? 350 : 1630 + index * 110;
+        const x = destination.is_safe_hub ? 350 :
+          (currentLocation.is_safe_hub ? 1480 + index * 140 : 1630 + index * 110);
         const y = groundY - 48;
         const glow = scene.add.circle(x, y, 37, 0x38f06b, 0.22).setDepth(5);
         const outer = scene.add.circle(x, y, 29, 0x35e65d, 0.95).setDepth(6);
