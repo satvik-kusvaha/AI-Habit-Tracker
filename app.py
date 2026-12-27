@@ -2516,6 +2516,63 @@ def game_master_chat():
                 f"{chapter_update['narrative']}\n\n"
                 f"{assistant_message}"
             )
+
+        # The player must report completion to the Game Master. Completing the
+        # last quest or defeating the boss only updates progress; it does not advance.
+        lowered_message = user_message.lower()
+        area_report_requested = any(phrase in lowered_message for phrase in (
+            "report area complete", "report that the area is complete",
+            "i completed the area", "i have completed the area",
+            "i finished the area", "the area is complete", "the area is cleared",
+            "area cleared", "everything in this area is done",
+            "all quests and bosses are done", "all the quests and bosses are complete",
+            "ready to move on to the next area"
+        ))
+
+        if area_report_requested and not needs_campaign_setup:
+            if try_advance_campaign_chapter(campaign, reported=True):
+                try:
+                    completed_rows = (
+                        db.session.query(Quest.task_title)
+                        .join(GameMasterCampaignQuest, GameMasterCampaignQuest.quest_id == Quest.id)
+                        .join(QuestCompletion, QuestCompletion.quest_id == Quest.id)
+                        .filter(
+                            GameMasterCampaignQuest.campaign_id == campaign.id,
+                            GameMasterCampaignQuest.user_id == current_user.id,
+                            QuestCompletion.user_id == current_user.id
+                        ).distinct().all()
+                    )
+                    chapter_update = generate_campaign_chapter(
+                        campaign_title=campaign.title,
+                        story_premise=campaign.story_premise or "",
+                        campaign_objective=campaign.summary or "",
+                        chapter_number=campaign.current_chapter,
+                        completed_quest_titles=[row[0] for row in completed_rows],
+                        previous_story=campaign_memory
+                    )
+                    chapter_event = GameMasterChapter(
+                        campaign_id=campaign.id,
+                        chapter_number=campaign.current_chapter,
+                        narrative=chapter_update["narrative"],
+                        story_summary=chapter_update["story_summary"]
+                    )
+                    chapter_event_is_new = True
+                    assistant_message = (
+                        f"📖 AREA CLEARED — CHAPTER {campaign.current_chapter} BEGINS\n\n"
+                        f"{chapter_update['narrative']}\n\n{assistant_message}"
+                    )
+                except Exception:
+                    db.session.rollback()
+                    app.logger.exception("Area cleared but next area generation failed.")
+                    return jsonify({
+                        "error": "Your area is complete, but the next area could not be generated right now. Please report completion again in a moment."
+                    }), 503
+            else:
+                assistant_message += (
+                    "\n\nI checked this area's requirements. There are still real-world quests "
+                    "or RPG encounters to finish. Check the Chapter Objectives tracker, then "
+                    "report completion again when both tracks are finished."
+                )
     except Exception as error:
         app.logger.exception("Game Master request failed: %s", error)
         return jsonify({
