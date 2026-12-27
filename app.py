@@ -2700,8 +2700,8 @@ def game_master_chat():
                     objective_key="complete_campaign_quests",
                     objective_type="real_world",
                     title="Complete campaign side quests",
-                    description="Complete three real-world quests assigned by the Game Master.",
-                    required_count=3,
+                    description="Complete every campaign quest you accept for this area.",
+                    required_count=1,
                     completed_count=0
                 ))
 
@@ -2717,7 +2717,7 @@ def game_master_chat():
                     objective_key="defeat_chapter_encounters",
                     objective_type="rpg",
                     title="Defeat the chapter's encounters",
-                    description="Defeat the regular enemies, mini-bosses, and chapter boss in this location.",
+                    description="Defeat the area's required enemies, mini-bosses, and boss.",
                     required_count=1,
                     completed_count=0
                 ))
@@ -2832,7 +2832,7 @@ def game_master_world():
             "location_type": (
                 current_location.location_type
                 if current_location.location_type in {
-                    "grassland", "desert", "ocean", "city", "village", "boss_arena"
+                    "grassland", "desert", "ocean", "city", "village", "swamp", "forest", "boss_arena"
                 }
                 else "village" if current_location.is_safe_hub
                 else "grassland"
@@ -2848,7 +2848,7 @@ def game_master_world():
                 "location_type": (
                     location.location_type
                     if location.location_type in {
-                        "grassland", "desert", "ocean", "city", "village", "boss_arena"
+                        "grassland", "desert", "ocean", "city", "village", "swamp", "forest", "boss_arena"
                     }
                     else "village" if location.is_safe_hub
                     else "grassland"
@@ -3376,14 +3376,14 @@ def game_master_objectives():
                 campaign_id=campaign.id, chapter_number=chapter,
                 objective_key="complete_campaign_quests", objective_type="real_world",
                 title="Complete campaign side quests",
-                description="Complete three real-world quests assigned by the Game Master.",
-                required_count=3, completed_count=0
+                description="Complete every campaign quest you accept for this area.",
+                required_count=1, completed_count=0
             ),
             GameMasterChapterObjective(
                 campaign_id=campaign.id, chapter_number=chapter,
                 objective_key="defeat_chapter_encounter", objective_type="rpg",
                 title="Defeat the chapter's enemies",
-                description="Defeat the RPG encounters assigned to this chapter. Encounter tracking will be connected in the next phase step.",
+                description="Defeat the area's required enemies, mini-bosses, and boss.",
                 required_count=1, completed_count=0
             )
         ]
@@ -3496,7 +3496,7 @@ def game_master_generate_encounters():
                 "location_type": (
                     location.location_type
                     if location.location_type in {
-                        "grassland", "desert", "ocean", "city", "village", "boss_arena"
+                        "grassland", "desert", "ocean", "city", "village", "swamp", "forest", "boss_arena"
                     }
                     else "village" if location.is_safe_hub
                     else "grassland"
