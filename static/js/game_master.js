@@ -77,9 +77,10 @@
             description.textContent = location.description;
             const meta = document.createElement("span");
             meta.className = "gm-location-meta";
-            meta.textContent = location.is_current ? "Current location · Chapter " + location.chapter_number :
+            meta.textContent = location.is_safe_hub ? "Central adventure hub" :
+                (location.is_current ? "Current area · Chapter " + location.chapter_number :
                 (location.status === "locked" ? "Locked · Chapter " : "Discovered · Chapter ") +
-                location.chapter_number;
+                location.chapter_number);
             if (location.status !== "locked") {
                 card.classList.add("is-selectable");
                 if (location.id === selectedLocationId) card.classList.add("is-selected");
@@ -432,10 +433,14 @@
             const response = await fetch(url);
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || "Could not load encounters.");
-            encounterLocationLabel.textContent = "Encounters at " + data.location.name;
+            encounterLocationLabel.textContent = data.location.is_safe_hub
+                ? "The Crossroads is a safe hub. Adventure encounters live in discovered areas."
+                : "Encounters at " + data.location.name;
             renderEncounters(data.encounters || []);
-            generateEncountersButton.disabled = false;
-            generateEncountersButton.textContent = data.generated ? "Refresh Encounters" : "Generate Encounters";
+            generateEncountersButton.disabled = Boolean(data.location.is_safe_hub);
+            generateEncountersButton.textContent = data.location.is_safe_hub
+                ? "Safe Hub · No Encounters"
+                : (data.generated ? "Refresh Encounters" : "Generate Encounters");
             encounterStatus.textContent = "";
         } catch (error) {
             encounterLocationLabel.textContent = "Encounter data unavailable.";
