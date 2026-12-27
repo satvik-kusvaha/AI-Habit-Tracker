@@ -2635,10 +2635,40 @@ def game_master_chat():
                         "error": "Your area is complete, but the next area could not be generated right now. Please report completion again in a moment."
                     }), 503
             else:
+                current_objectives = GameMasterChapterObjective.query.filter_by(
+                    campaign_id=campaign.id,
+                    chapter_number=campaign.current_chapter
+                ).all()
+                progress_parts = []
+                for objective in current_objectives:
+                    verified_count = objective.completed_count
+                    if objective.objective_type == "real_world":
+                        verified_count = (
+                            db.session.query(func.count(func.distinct(GameMasterObjectiveQuest.quest_id)))
+                            .join(
+                                QuestCompletion,
+                                QuestCompletion.quest_id == GameMasterObjectiveQuest.quest_id
+                            )
+                            .filter(
+                                GameMasterObjectiveQuest.objective_id == objective.id,
+                                GameMasterObjectiveQuest.user_id == campaign.user_id,
+                                QuestCompletion.user_id == campaign.user_id
+                            )
+                            .scalar()
+                        ) or 0
+                    label = (
+                        "Real-world quests" if objective.objective_type == "real_world"
+                        else "RPG encounters"
+                    )
+                    progress_parts.append(
+                        f"{label}: {min(verified_count, objective.required_count)}/{objective.required_count}"
+                    )
+                progress_summary = " | ".join(progress_parts)
                 assistant_message = (
                     "I checked the campaign records, but this area is not ready to advance yet. "
-                    "The next destination has NOT been unlocked. Please check the Chapter Objectives "
-                    "tracker: every accepted campaign quest and every required enemy, mini-boss, "
+                    "The next destination has NOT been unlocked. Verified progress: "
+                    + (progress_summary or "No chapter objectives were found.")
+                    + ". Every accepted campaign quest and every required enemy, mini-boss, "
                     "and boss must be verified as complete. Once both tracks show complete, "
                     "report that you are ready for the next area."
                 )
