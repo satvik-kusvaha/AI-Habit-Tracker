@@ -2541,6 +2541,34 @@ def game_master_chat():
         # The player must report completion to the Game Master. Completing the
         # last quest or defeating the boss only updates progress; it does not advance.
         lowered_message = user_message.lower()
+        completion_words = (
+            "complete", "completed", "finish", "finished", "clear", "cleared",
+            "defeat", "defeated", "beat", "done"
+        )
+        completion_intent = any(word in lowered_message for word in completion_words)
+        transition_intent = any(phrase in lowered_message for phrase in (
+            "next area", "next location", "move on", "go to the next",
+            "ready to advance", "continue the adventure", "unlock the next"
+        ))
+        objective_reference = any(word in lowered_message for word in (
+            "objective", "objectives", "quest", "quests", "boss", "bosses",
+            "encounter", "encounters", "everything", "all of it"
+        ))
+        active_area = None
+        if saved_world_state and saved_world_state.current_location_id:
+            active_area = GameMasterLocation.query.filter_by(
+                id=saved_world_state.current_location_id,
+                campaign_id=campaign.id
+            ).first()
+        active_area_mentioned = bool(
+            active_area
+            and active_area.name
+            and active_area.name.lower() in lowered_message
+        )
+
+        # Accept natural reports such as "I completed all objectives in
+        # Datawood Forest and I'm ready for the next area." The area name,
+        # objective wording, and transition intent are all valid signals.
         area_report_requested = (
             any(phrase in lowered_message for phrase in (
                 "report area complete", "report that the area is complete",
@@ -2549,17 +2577,19 @@ def game_master_chat():
                 "area cleared", "everything in this area is done",
                 "all quests and bosses are done", "all the quests and bosses are complete",
                 "ready to move on to the next area", "done with this area",
-            "finished everything in this area"
+                "finished everything in this area", "completed all objectives",
+                "completed every objective", "all objectives are complete",
+                "all objectives completed"
             ))
             or (
-                any(word in lowered_message for word in ("complete", "completed", "cleared", "finished", "defeated", "done", "beat"))
-                and any(word in lowered_message for word in ("area", "location"))
-                and any(word in lowered_message for word in ("quest", "boss", "encounter", "everything"))
+                completion_intent
+                and transition_intent
+                and (objective_reference or active_area_mentioned)
             )
             or (
-                ("all quests" in lowered_message or "all the quests" in lowered_message)
-                and "boss" in lowered_message
-                and any(word in lowered_message for word in ("complete", "completed", "cleared", "finished", "defeated", "done", "beat"))
+                completion_intent
+                and active_area_mentioned
+                and objective_reference
             )
         )
 
