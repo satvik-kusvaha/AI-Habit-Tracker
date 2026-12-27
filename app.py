@@ -3827,7 +3827,7 @@ def game_master_accept_quest():
         user_id=current_user.id
     ))
     objective.required_count = max(
-        1, GameMasterObjectiveQuest.query.filter_by(objective_id=objective.id).count() + 1
+        1, GameMasterObjectiveQuest.query.filter_by(objective_id=objective.id).count()
     )
     if npc_encounter is not None and npc_state is not None:
         active_offer = npc_state.get("npc_opportunity")
