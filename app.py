@@ -2359,6 +2359,7 @@ def game_master_chat():
     chapter_update = None
     chapter_event_is_new = False
     campaign_memory = campaign_objective
+    campaign_setup = None
 
     # If the backend has unlocked a chapter but its story transition has not
     # yet been generated, create it on the next Game Master interaction.
