@@ -427,6 +427,10 @@
       if (!location) throw new Error("Your campaign does not have a current location yet.");
       currentLocationId = location.id;
       locationChip.textContent = "CHAPTER " + worldData.current_chapter + " · " + location.name;
+      if (location.is_safe_hub) {
+        buildGame(worldData, []);
+        return;
+      }
       let encounterResponse = await fetch(config.encountersUrl + "?campaign_id=" + worldData.campaign_id + "&location_id=" + currentLocationId);
       let encounterData = encounterResponse.ok ? await encounterResponse.json() : null;
       if (encounterResponse.ok && !encounterData.generated) {
