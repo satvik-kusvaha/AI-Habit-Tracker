@@ -184,7 +184,7 @@
   });
   document.getElementById("interactionClose").addEventListener("click", () => { panel.hidden = true; selectedCharacter = null; });
   function normalizeEnvironment(type, safeHub = false) {
-    const allowed = ["grassland", "desert", "ocean", "city", "village", "boss_arena"];
+    const allowed = ["grassland", "desert", "ocean", "city", "village", "swamp", "forest", "boss_arena"];
     return allowed.includes(type) ? type : (safeHub ? "village" : "grassland");
   }
   function drawEnvironmentBackground(type, width, height) {
@@ -192,7 +192,9 @@
     canvas.width = width; canvas.height = height;
     const ctx = canvas.getContext("2d");
     const palettes = {
-      grassland:["#83c7ee","#d8efff","#5b9b50","#39713d","#4e8d43"],
+      grassland:["#83c7ee","#d8efff","#75b85e","#4b873f","#8ab65a"],
+      forest:["#426b58","#b2c7a2","#28533c","#183d2e","#315c3c"],
+      swamp:["#536d5a","#b2b98a","#536e48","#354d39","#53634a"],
       desert:["#f2bd79","#ffe5b7","#dca45f","#b97843","#c48a4c"],
       ocean:["#65b9df","#d6f2ff","#258bb0","#176783","#e4c27d"],
       city:["#8299b5","#d6dce8","#59677d","#39465b","#626b78"],
@@ -220,12 +222,29 @@
         for(let x=30;x<width;x+=145){const h=100+(x*17%190),w=90+(x*7%35);ctx.fillStyle=x%2?"#53627b":"#68758b";ctx.fillRect(x,550-h,w,h);ctx.fillStyle="#f4d89a";for(let wy=565-h;wy<535;wy+=28)for(let wx=x+14;wx<x+w-8;wx+=25)ctx.fillRect(wx,wy,9,12);}
       } else if(type==="village"){
         for(let x=100;x<width;x+=360){ctx.fillStyle="#f1d6a4";ctx.fillRect(x,405,170,150);ctx.fillStyle="#914f43";ctx.beginPath();ctx.moveTo(x-18,410);ctx.lineTo(x+85,320);ctx.lineTo(x+188,410);ctx.closePath();ctx.fill();ctx.fillStyle="#76503b";ctx.fillRect(x+68,470,38,85);ctx.fillStyle="#9fc7d5";ctx.fillRect(x+22,440,35,32);ctx.fillRect(x+118,440,30,32);}
+      } else if(type==="forest"){
+        for(let x=20;x<width;x+=105){
+          const trunk=65+(x*11%40), top=220+(x*7%95);
+          ctx.fillStyle="#493a2d";ctx.fillRect(x+30,top+90,28,280);
+          ctx.fillStyle=x%2?"#1f5037":"#2e6745";
+          ctx.beginPath();ctx.moveTo(x-15,top+135);ctx.lineTo(x+44,top);ctx.lineTo(x+105,top+135);ctx.closePath();ctx.fill();
+          ctx.fillStyle="#3b7a4e";ctx.beginPath();ctx.moveTo(x-8,top+90);ctx.lineTo(x+44,top-25);ctx.lineTo(x+98,top+90);ctx.closePath();ctx.fill();
+        }
+      } else if(type==="swamp"){
+        ctx.fillStyle="#526c50";ctx.fillRect(0,510,width,100);
+        for(let x=40;x<width;x+=210){
+          ctx.fillStyle="#304c3b";ctx.fillRect(x+35,430,22,145);
+          ctx.fillStyle="#496d4c";ctx.fillRect(x,405,90,22);
+          ctx.fillStyle="#7c8b5b";ctx.fillRect(x-12,520,125,22);
+          ctx.fillStyle="#9aab72";ctx.fillRect(x+130,575,55,8);
+        }
+        for(let x=120;x<width;x+=360){ctx.fillStyle="#78906b";ctx.fillRect(x,565,160,20);ctx.fillStyle="#b0bd82";ctx.fillRect(x+35,570,45,5);}
       } else if(type==="desert"){
         ctx.fillStyle="#a66c38";ctx.fillRect(250,390,22,170);ctx.fillRect(220,425,82,18);ctx.fillStyle="#b87940";ctx.beginPath();ctx.moveTo(950,550);ctx.lineTo(1100,360);ctx.lineTo(1250,550);ctx.closePath();ctx.fill();
       } else if(type==="boss_arena"){
         for(let x=120;x<width;x+=390){ctx.fillStyle="#777184";ctx.fillRect(x,270,62,300);ctx.fillStyle="#aaa3ad";ctx.fillRect(x-12,255,86,24);}ctx.fillStyle="#292735";ctx.fillRect(0,570,width,40);
       } else {
-        for(let x=80;x<width;x+=170){ctx.fillStyle="#2d673b";ctx.fillRect(x,465,22,105);ctx.fillRect(x-20,440,62,30);ctx.fillRect(x-12,415,46,28);}
+        for(let x=80;x<width;x+=170){ctx.fillStyle="#2d673b";ctx.fillRect(x,485,22,85);ctx.fillRect(x-20,460,62,22);}
       }
     }
     ctx.fillStyle=p[4];ctx.fillRect(0,610,width,110);
@@ -257,7 +276,9 @@
     function create() {
       const scene = this;
       gameScene = scene;
-      const currentLocation = world?.current_location || {};
+      const currentLocation = world?.current_location || {
+        name: "The Crossroads", location_type: "village", is_safe_hub: true
+      };
       const environment = normalizeEnvironment(currentLocation.location_type, currentLocation.is_safe_hub);
       const destinations = (world?.locations || []).filter(location => location.status === "unlocked" && !location.is_current);
       const worldWidth = Math.max(1900, 1750 + destinations.length * 110), worldHeight = 720, groundY = 610;
@@ -268,7 +289,7 @@
         scene.add.image(0, 0, "active-location-bg").setOrigin(0,0).setDepth(0);
       } else {
         const bg = scene.add.image(0, 0, "hub-bg").setOrigin(0,0);
-        bg.setDisplaySize(worldWidth, worldHeight).setScrollFactor(0).setDepth(0);
+        bg.setDisplaySize(worldWidth, worldHeight).setScrollFactor(1).setDepth(0);
       }
       makeTransparentTexture(scene, "player-clean", "player-original");
       makeTransparentTexture(scene, "npc-clean", "npc-original");
@@ -277,6 +298,8 @@
       // Each environment gets a matching walkable surface and ground detail.
       const floorPalette = {
         grassland:[0x4a3928,0x568d43,0x9ab85a,0x654434,0x51382d],
+        forest:[0x2d392d,0x315c3c,0x5e8050,0x493a2d,0x304a35],
+        swamp:[0x39483a,0x53634a,0x7a855b,0x4b4b35,0x394333],
         desert:[0x9b673d,0xc99a5d,0xe4c17e,0xb17a48,0x98663e],
         ocean:[0x9c794b,0xe1c58b,0xf3dfa9,0xb79561,0x9b794e],
         city:[0x393d49,0x777b83,0xa7a9a9,0x555963,0x414550],
