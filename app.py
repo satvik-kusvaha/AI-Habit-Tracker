@@ -2977,7 +2977,12 @@ def game_master_encounters():
         "success": True,
         "campaign_id": campaign.id,
         "current_chapter": campaign.current_chapter,
-        "location": {"id": location.id, "name": location.name, "description": location.description},
+        "location": {
+            "id": location.id,
+            "name": location.name,
+            "description": location.description,
+            "is_safe_hub": location.is_safe_hub
+        },
         "generated": bool(encounters),
         "encounters": [{
             "id": e.id, "name": e.name, "type": e.encounter_type,
