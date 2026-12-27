@@ -867,8 +867,8 @@ def complete_quest():
                 ),
                 "chapter_advanced": chapter_advanced,
                 "message": (
-                    "Both the real-world and RPG objectives must be completed "
-                    "before the next chapter unlocks."
+                    "Both progression tracks are required. Once every accepted quest "
+                    "and required encounter is complete, report the area to the Game Master to continue."
                 )
             }
 
