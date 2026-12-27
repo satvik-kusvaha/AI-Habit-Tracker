@@ -328,12 +328,18 @@ def generate_campaign_setup(player_context, player_goal):
     setup_prompt = """You are creating the opening of a Productivity RPG campaign.
 The player's real-world goal must remain the actual objective; fantasy is only the narrative theme.
 
-Return ONLY valid JSON with exactly these four string keys:
+Return ONLY valid JSON with these five keys:
 {
   "campaign_title": "A concise fantasy campaign title",
   "story_premise": "A short, engaging fantasy premise connected to the goal",
   "main_objective": "A clear, measurable statement of the player's real-world goal",
-  "opening_message": "A welcoming Game Master response that acknowledges the goal and explains the campaign's direction"
+  "opening_message": "A welcoming Game Master response that acknowledges the goal and explains the campaign's direction",
+  "starting_location": {
+    "name": "A distinct first adventure area beyond the hub",
+    "description": "A concise description of the area",
+    "location_type": "grassland|desert|ocean|city|village|swamp|forest",
+    "world_summary": "A concise description of the world at the start of the adventure"
+  }
 }
 
 Rules:
@@ -342,6 +348,10 @@ Rules:
 - Keep the premise under 500 characters.
 - Keep the objective under 350 characters.
 - Keep the opening message under 1,000 characters.
+- Create a distinct first adventure area outside the player's central hub. The hub is created separately by the application.
+- Choose one environment category for the starting area: grassland, desert, ocean, city, village, swamp, or forest. Do not choose boss_arena for the starting area.
+- Keep the location name under 100 characters, description under 500 characters, and world_summary under 500 characters.
+- The starting area must fit the player's stated goal and campaign premise.
 - Do not promise a specific result or deadline that cannot be guaranteed.
 - Break ambitious goals into gradual, realistic progress.
 - For athletic goals, emphasize safe, age-appropriate, coach-guided training, sound technique, and recovery. Never encourage extreme training or ignoring pain.
@@ -419,6 +429,30 @@ Rules:
             value = value[:max_length].rsplit(" ", 1)[0]
         validated[key] = value
 
+    starting_location = campaign.get("starting_location")
+    if not isinstance(starting_location, dict):
+        raise RuntimeError("The campaign response is missing its starting location.")
+
+    location_name = starting_location.get("name")
+    location_description = starting_location.get("description")
+    location_type = starting_location.get("location_type")
+    world_summary = starting_location.get("world_summary")
+    allowed_types = {"grassland", "desert", "ocean", "city", "village", "swamp", "forest"}
+    if not isinstance(location_name, str) or not location_name.strip():
+        raise RuntimeError("The starting location is missing its name.")
+    if not isinstance(location_description, str) or not location_description.strip():
+        raise RuntimeError("The starting location is missing its description.")
+    if location_type not in allowed_types:
+        location_type = "grassland"
+    if not isinstance(world_summary, str) or not world_summary.strip():
+        world_summary = validated["story_premise"]
+
+    validated["starting_location"] = {
+        "name": location_name.strip()[:100],
+        "description": location_description.strip()[:500],
+        "location_type": location_type,
+        "world_summary": world_summary.strip()[:500]
+    }
     return validated
 
 
@@ -623,7 +657,7 @@ Return ONLY valid JSON with these keys:
   "location": {
     "name": "A distinct new location name",
     "description": "A concise description of the new location",
-    "location_type": "settlement|wilderness|dungeon|landmark|region",
+    "location_type": "grassland|desert|ocean|city|village|swamp|forest|boss_arena",
     "world_summary": "A concise update describing the campaign world's current state"
   }
 }
@@ -638,7 +672,7 @@ Rules:
 - Any new challenge that requires real-world work must remain a suggestion until the player discusses it or accepts a generated side quest.
 - Keep the narrative under 1,200 characters and the story summary under 500 characters.
 - The location must be a new, concrete place that naturally follows the previous chapter. Keep its name under 100 characters, description under 500 characters, and world_summary under 500 characters.
-- Classify every new location using exactly one environment type: grassland, desert, ocean, city, village, or boss_arena.
+- Classify every new location using exactly one environment type: grassland, desert, ocean, city, village, swamp, forest, or boss_arena.
 - Choose the environment that best fits the actual place. Use boss_arena only for a dedicated boss-fight location.
 - Keep the tone adventurous, encouraging, and appropriate for a teen audience.
 - Do not make promises about real-world outcomes or deadlines.
@@ -712,7 +746,7 @@ Rules:
     location_description = location.get("description")
     location_type = location.get("location_type")
     world_summary = location.get("world_summary")
-    allowed_location_types = {"grassland", "desert", "ocean", "city", "village", "boss_arena"}
+    allowed_location_types = {"grassland", "desert", "ocean", "city", "village", "swamp", "forest", "boss_arena"}
     if not isinstance(location_name, str) or not location_name.strip():
         raise RuntimeError("The chapter location is missing its name.")
     if not isinstance(location_description, str) or not location_description.strip():
