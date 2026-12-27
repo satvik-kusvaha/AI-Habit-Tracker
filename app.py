@@ -2623,7 +2623,10 @@ def game_master_chat():
                     chapter_event_is_new = True
                     assistant_message = (
                         f"📖 AREA CLEARED — CHAPTER {campaign.current_chapter} BEGINS\n\n"
-                        f"{chapter_update['narrative']}\n\n{assistant_message}"
+                        f"{chapter_update['narrative']}\n\n"
+                        f"Your next destination, {chapter_update['location']['name']}, "
+                        f"has now been created and unlocked. You can reach it through the portal "
+                        f"from The Crossroads or the Campaign Explorer."
                     )
                 except Exception:
                     db.session.rollback()
@@ -2632,10 +2635,12 @@ def game_master_chat():
                         "error": "Your area is complete, but the next area could not be generated right now. Please report completion again in a moment."
                     }), 503
             else:
-                assistant_message += (
-                    "\n\nI checked this area's requirements. There are still real-world quests "
-                    "or RPG encounters to finish. Check the Chapter Objectives tracker, then "
-                    "report completion again when both tracks are finished."
+                assistant_message = (
+                    "I checked the campaign records, but this area is not ready to advance yet. "
+                    "The next destination has NOT been unlocked. Please check the Chapter Objectives "
+                    "tracker: every accepted campaign quest and every required enemy, mini-boss, "
+                    "and boss must be verified as complete. Once both tracks show complete, "
+                    "report that you are ready for the next area."
                 )
     except Exception as error:
         app.logger.exception("Game Master request failed: %s", error)
