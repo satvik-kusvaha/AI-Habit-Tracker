@@ -3465,6 +3465,8 @@ def game_master_generate_encounters():
 
     if location is None:
         return jsonify({"error": "Choose a valid location in this campaign first."}), 404
+    if location.is_safe_hub:
+        return jsonify({"error": "The adventure hub is a safe area and does not generate combat encounters."}), 400
 
     existing = GameMasterEncounter.query.filter_by(
         campaign_id=campaign.id,
