@@ -591,12 +591,11 @@ class GameMasterMessage(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
 
 
-def try_advance_campaign_chapter(campaign):
-    """
-    Advance a campaign only when every objective in its current chapter
-    has been completed. Real-world progress is verified from quest completion
-    records; RPG progress is maintained by verified battle victories.
-    """
+def try_advance_campaign_chapter(campaign, reported=False):
+    """Advance only after an explicit player report and verified objectives."""
+    if not reported:
+        return False
+
     objectives = GameMasterChapterObjective.query.filter_by(
         campaign_id=campaign.id,
         chapter_number=campaign.current_chapter
