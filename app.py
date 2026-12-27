@@ -2527,6 +2527,63 @@ def game_master_chat():
             db.session.add(campaign)
             db.session.flush()
 
+        # Start in the permanent hub with the first goal-specific area unlocked.
+        if needs_campaign_setup and campaign_setup:
+            existing_world = GameMasterWorldState.query.filter_by(campaign_id=campaign.id).first()
+            if existing_world is None:
+                hub = GameMasterLocation(
+                    campaign_id=campaign.id, chapter_number=0,
+                    name="The Crossroads",
+                    description="Your central adventure hub. Every discovered area remains accessible from here.",
+                    location_type="village", status="unlocked", is_safe_hub=True
+                )
+                db.session.add(hub)
+                db.session.flush()
+
+                starting_data = campaign_setup["starting_location"]
+                starting_area = GameMasterLocation(
+                    campaign_id=campaign.id, chapter_number=1,
+                    name=starting_data["name"],
+                    description=starting_data["description"],
+                    location_type=starting_data["location_type"],
+                    status="unlocked", is_safe_hub=False
+                )
+                db.session.add(starting_area)
+                db.session.flush()
+
+                db.session.add(GameMasterWorldState(
+                    campaign_id=campaign.id, current_location_id=hub.id,
+                    world_summary=starting_data["world_summary"]
+                ))
+                if GameMasterChapter.query.filter_by(campaign_id=campaign.id, chapter_number=1).first() is None:
+                    db.session.add(GameMasterChapter(
+                        campaign_id=campaign.id, chapter_number=1,
+                        narrative=campaign_setup["opening_message"],
+                        story_summary=campaign_setup["story_premise"]
+                    ))
+
+                db.session.add_all([
+                    GameMasterChapterObjective(
+                        campaign_id=campaign.id, chapter_number=1,
+                        objective_key="complete_campaign_quests", objective_type="real_world",
+                        title="Complete this area's real-world quests",
+                        description="Complete every campaign quest you accept for this area.",
+                        required_count=1, completed_count=0
+                    ),
+                    GameMasterChapterObjective(
+                        campaign_id=campaign.id, chapter_number=1,
+                        objective_key="defeat_chapter_encounters", objective_type="rpg",
+                        title="Clear this area's encounters and boss",
+                        description="Defeat the area's required enemies, mini-bosses, and boss.",
+                        required_count=1, completed_count=0
+                    )
+                ])
+                assistant_message += (
+                    f"\n\nYour first destination is {starting_area.name} "
+                    f"({starting_area.location_type.replace('_', ' ').title()}). "
+                    f"{starting_area.description} A portal from The Crossroads will take you there."
+                )
+
         if chapter_event is not None and chapter_update is not None:
             if chapter_event_is_new:
                 db.session.add(chapter_event)
