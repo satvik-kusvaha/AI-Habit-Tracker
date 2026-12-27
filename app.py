@@ -2350,6 +2350,20 @@ def game_master_chat():
     history.append({"role": "user", "content": user_message})
 
     campaign_objective = campaign.summary or ""
+    campaign_memory = campaign_objective
+    if campaign.story_premise:
+        campaign_memory += "\\n\\nCAMPAIGN PREMISE: " + campaign.story_premise
+    saved_world_state = GameMasterWorldState.query.filter_by(campaign_id=campaign.id).first()
+    if saved_world_state and saved_world_state.current_location_id:
+        saved_location = GameMasterLocation.query.filter_by(
+            id=saved_world_state.current_location_id, campaign_id=campaign.id
+        ).first()
+        if saved_location:
+            campaign_memory += (
+                "\\n\\nCURRENT AREA: " + saved_location.name
+                + " (" + saved_location.location_type + "). "
+                + saved_location.description
+            )
     # Existing campaigns created before structured setup have no premise or objective.
     needs_campaign_setup = is_new_campaign or (
         not campaign.story_premise and not campaign.summary
@@ -2520,14 +2534,21 @@ def game_master_chat():
         # The player must report completion to the Game Master. Completing the
         # last quest or defeating the boss only updates progress; it does not advance.
         lowered_message = user_message.lower()
-        area_report_requested = any(phrase in lowered_message for phrase in (
-            "report area complete", "report that the area is complete",
-            "i completed the area", "i have completed the area",
-            "i finished the area", "the area is complete", "the area is cleared",
-            "area cleared", "everything in this area is done",
-            "all quests and bosses are done", "all the quests and bosses are complete",
-            "ready to move on to the next area"
-        ))
+        area_report_requested = (
+            any(phrase in lowered_message for phrase in (
+                "report area complete", "report that the area is complete",
+                "i completed the area", "i have completed the area",
+                "i finished the area", "the area is complete", "the area is cleared",
+                "area cleared", "everything in this area is done",
+                "all quests and bosses are done", "all the quests and bosses are complete",
+                "ready to move on to the next area"
+            ))
+            or (
+                any(word in lowered_message for word in ("complete", "completed", "cleared", "finished", "defeated"))
+                and any(word in lowered_message for word in ("area", "location"))
+                and any(word in lowered_message for word in ("quest", "boss", "encounter", "everything"))
+            )
+        )
 
         if area_report_requested and not needs_campaign_setup:
             if try_advance_campaign_chapter(campaign, reported=True):
