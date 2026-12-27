@@ -2352,7 +2352,7 @@ def game_master_chat():
     campaign_objective = campaign.summary or ""
     campaign_memory = campaign_objective
     if campaign.story_premise:
-        campaign_memory += "\\n\\nCAMPAIGN PREMISE: " + campaign.story_premise
+        campaign_memory += "\n\nCAMPAIGN PREMISE: " + campaign.story_premise
     saved_world_state = GameMasterWorldState.query.filter_by(campaign_id=campaign.id).first()
     if saved_world_state and saved_world_state.current_location_id:
         saved_location = GameMasterLocation.query.filter_by(
@@ -2360,7 +2360,7 @@ def game_master_chat():
         ).first()
         if saved_location:
             campaign_memory += (
-                "\\n\\nCURRENT AREA: " + saved_location.name
+                "\n\nCURRENT AREA: " + saved_location.name
                 + " (" + saved_location.location_type + "). "
                 + saved_location.description
             )
@@ -2372,7 +2372,6 @@ def game_master_chat():
     chapter_event = None
     chapter_update = None
     chapter_event_is_new = False
-    campaign_memory = campaign_objective
     campaign_setup = None
 
     # If the backend has unlocked a chapter but its story transition has not
