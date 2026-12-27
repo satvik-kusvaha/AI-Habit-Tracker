@@ -2540,12 +2540,18 @@ def game_master_chat():
                 "i finished the area", "the area is complete", "the area is cleared",
                 "area cleared", "everything in this area is done",
                 "all quests and bosses are done", "all the quests and bosses are complete",
-                "ready to move on to the next area"
+                "ready to move on to the next area", "done with this area",
+            "finished everything in this area"
             ))
             or (
-                any(word in lowered_message for word in ("complete", "completed", "cleared", "finished", "defeated"))
+                any(word in lowered_message for word in ("complete", "completed", "cleared", "finished", "defeated", "done", "beat"))
                 and any(word in lowered_message for word in ("area", "location"))
                 and any(word in lowered_message for word in ("quest", "boss", "encounter", "everything"))
+            )
+            or (
+                ("all quests" in lowered_message or "all the quests" in lowered_message)
+                and "boss" in lowered_message
+                and any(word in lowered_message for word in ("complete", "completed", "cleared", "finished", "defeated", "done", "beat"))
             )
         )
 
