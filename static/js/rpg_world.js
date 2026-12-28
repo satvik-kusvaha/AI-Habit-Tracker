@@ -187,72 +187,6 @@
     const allowed = ["grassland", "desert", "ocean", "city", "village", "swamp", "forest", "boss_arena"];
     return allowed.includes(type) ? type : (safeHub ? "village" : "grassland");
   }
-  function drawEnvironmentBackground(type, width, height) {
-    const canvas = document.createElement("canvas");
-    canvas.width = width; canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    const palettes = {
-      grassland:["#83c7ee","#d8efff","#75b85e","#4b873f","#8ab65a"],
-      forest:["#426b58","#b2c7a2","#28533c","#183d2e","#315c3c"],
-      swamp:["#536d5a","#b2b98a","#536e48","#354d39","#53634a"],
-      desert:["#f2bd79","#ffe5b7","#dca45f","#b97843","#c48a4c"],
-      ocean:["#65b9df","#d6f2ff","#258bb0","#176783","#e4c27d"],
-      city:["#8299b5","#d6dce8","#59677d","#39465b","#626b78"],
-      village:["#8dc9e9","#e4f3ff","#6a9e58","#477b43","#5b9148"],
-      boss_arena:["#4d526f","#9290a9","#514d61","#302d3b","#62586b"]
-    };
-    const p = palettes[type] || palettes.grassland;
-    const sky = ctx.createLinearGradient(0,0,0,610);
-    sky.addColorStop(0,p[0]); sky.addColorStop(1,p[1]);
-    ctx.fillStyle=sky; ctx.fillRect(0,0,width,height);
-    ctx.fillStyle=type==="boss_arena" ? "#e7d6c0" : "#fff0b5";
-    ctx.fillRect(1510,85,72,72);
-    if(type==="ocean"){
-      ctx.fillStyle="#d7f4ff";ctx.fillRect(0,350,width,12);
-      ctx.fillStyle=p[2];ctx.fillRect(0,362,width,248);
-      for(let x=0;x<width;x+=110){ctx.fillStyle="#8bd3e5";ctx.fillRect(x,390+(x%3)*13,70,5);ctx.fillStyle="#d8f1e9";ctx.fillRect(x+28,455+(x%4)*9,45,4);}
-    } else {
-      ctx.fillStyle=p[2];ctx.beginPath();ctx.moveTo(0,500);
-      for(let x=0;x<=width;x+=100)ctx.lineTo(x,455+Math.sin(x/180)*38);
-      ctx.lineTo(width,610);ctx.lineTo(0,610);ctx.closePath();ctx.fill();
-      ctx.fillStyle=p[3];ctx.beginPath();ctx.moveTo(0,555);
-      for(let x=0;x<=width;x+=90)ctx.lineTo(x,520+Math.sin(x/145+1)*25);
-      ctx.lineTo(width,610);ctx.lineTo(0,610);ctx.closePath();ctx.fill();
-      if(type==="city"){
-        for(let x=30;x<width;x+=145){const h=100+(x*17%190),w=90+(x*7%35);ctx.fillStyle=x%2?"#53627b":"#68758b";ctx.fillRect(x,550-h,w,h);ctx.fillStyle="#f4d89a";for(let wy=565-h;wy<535;wy+=28)for(let wx=x+14;wx<x+w-8;wx+=25)ctx.fillRect(wx,wy,9,12);}
-      } else if(type==="village"){
-        for(let x=100;x<width;x+=360){ctx.fillStyle="#f1d6a4";ctx.fillRect(x,405,170,150);ctx.fillStyle="#914f43";ctx.beginPath();ctx.moveTo(x-18,410);ctx.lineTo(x+85,320);ctx.lineTo(x+188,410);ctx.closePath();ctx.fill();ctx.fillStyle="#76503b";ctx.fillRect(x+68,470,38,85);ctx.fillStyle="#9fc7d5";ctx.fillRect(x+22,440,35,32);ctx.fillRect(x+118,440,30,32);}
-      } else if(type==="forest"){
-        for(let x=20;x<width;x+=105){
-          const trunk=65+(x*11%40), top=220+(x*7%95);
-          ctx.fillStyle="#493a2d";ctx.fillRect(x+30,top+90,28,280);
-          ctx.fillStyle=x%2?"#1f5037":"#2e6745";
-          ctx.beginPath();ctx.moveTo(x-15,top+135);ctx.lineTo(x+44,top);ctx.lineTo(x+105,top+135);ctx.closePath();ctx.fill();
-          ctx.fillStyle="#3b7a4e";ctx.beginPath();ctx.moveTo(x-8,top+90);ctx.lineTo(x+44,top-25);ctx.lineTo(x+98,top+90);ctx.closePath();ctx.fill();
-        }
-      } else if(type==="swamp"){
-        ctx.fillStyle="#526c50";ctx.fillRect(0,510,width,100);
-        for(let x=40;x<width;x+=210){
-          ctx.fillStyle="#304c3b";ctx.fillRect(x+35,430,22,145);
-          ctx.fillStyle="#496d4c";ctx.fillRect(x,405,90,22);
-          ctx.fillStyle="#7c8b5b";ctx.fillRect(x-12,520,125,22);
-          ctx.fillStyle="#9aab72";ctx.fillRect(x+130,575,55,8);
-        }
-        for(let x=120;x<width;x+=360){ctx.fillStyle="#78906b";ctx.fillRect(x,565,160,20);ctx.fillStyle="#b0bd82";ctx.fillRect(x+35,570,45,5);}
-      } else if(type==="desert"){
-        ctx.fillStyle="#a66c38";ctx.fillRect(250,390,22,170);ctx.fillRect(220,425,82,18);ctx.fillStyle="#b87940";ctx.beginPath();ctx.moveTo(950,550);ctx.lineTo(1100,360);ctx.lineTo(1250,550);ctx.closePath();ctx.fill();
-      } else if(type==="boss_arena"){
-        for(let x=120;x<width;x+=390){ctx.fillStyle="#777184";ctx.fillRect(x,270,62,300);ctx.fillStyle="#aaa3ad";ctx.fillRect(x-12,255,86,24);}ctx.fillStyle="#292735";ctx.fillRect(0,570,width,40);
-      } else {
-        for(let x=80;x<width;x+=170){ctx.fillStyle="#2d673b";ctx.fillRect(x,485,22,85);ctx.fillRect(x-20,460,62,22);}
-      }
-    }
-    ctx.fillStyle=p[4];ctx.fillRect(0,610,width,110);
-    ctx.fillStyle=type==="ocean"?"#f0d59a":(type==="boss_arena"||type==="city"?"#55505b":p[3]);
-    ctx.fillRect(0,610,width,18);
-    for(let x=0;x<width;x+=56){ctx.fillStyle=type==="ocean"?"#c6a66e":(type==="boss_arena"||type==="city"?"#77717a":p[2]);ctx.fillRect(x+8,650+(x%3)*8,34,5);}
-    return canvas;
-  }
   function buildGame(world, encounters) {
     if (!window.Phaser) {
       loadingEl.textContent = "The game engine could not load. Check your internet connection and refresh.";
@@ -268,10 +202,19 @@
     new Phaser.Game(configGame);
 
     function preload() {
-      this.load.image("hub-bg", config.assets.background);
+      this.load.image("hub-bg", config.assets.backgrounds.hub);
+      Object.entries(config.assets.backgrounds).forEach(([type, path]) => {
+        if (type !== "hub") this.load.image("background-" + type, path);
+      });
       this.load.image("player-original", config.assets.player);
-      this.load.image("npc-original", config.assets.npc);
+      this.load.image("npc-friendly-original", config.assets.npcs.friendly);
+      this.load.image("npc-neutral-original", config.assets.npcs.neutral);
+      this.load.image("npc-hostile-original", config.assets.npcs.hostile);
       this.load.image("shop-original", config.assets.shop);
+      this.load.image("enemy-regular-original", config.assets.enemies.regular);
+      this.load.image("enemy-miniboss-original", config.assets.enemies.miniboss);
+      this.load.image("enemy-boss-original", config.assets.enemies.boss);
+      this.load.image("portal-original", config.assets.portal);
     }
     function create() {
       const scene = this;
@@ -283,17 +226,24 @@
       const destinations = (world?.locations || []).filter(location => location.status === "unlocked" && !location.is_current);
       const worldWidth = Math.max(1900, 1750 + destinations.length * 110), worldHeight = 720, groundY = 610;
       scene.physics.world.setBounds(0, 0, worldWidth, worldHeight);
-      const backgroundCanvas = currentLocation.is_safe_hub ? null : drawEnvironmentBackground(environment, worldWidth, worldHeight);
-      if (backgroundCanvas) {
-        scene.textures.addCanvas("active-location-bg", backgroundCanvas);
-        scene.add.image(0, 0, "active-location-bg").setOrigin(0,0).setDepth(0);
-      } else {
-        const bg = scene.add.image(0, 0, "hub-bg").setOrigin(0,0);
-        bg.setDisplaySize(worldWidth, worldHeight).setScrollFactor(1).setDepth(0);
-      }
+      // Use the hand-drawn background for this location. The ground below
+      // remains generated by Phaser so its collision and movement behavior stay unchanged.
+      const backgroundKey = currentLocation.is_safe_hub ? "hub-bg" : "background-" + environment;
+      scene.add.image(0, 0, backgroundKey)
+        .setOrigin(0, 0)
+        .setDisplaySize(worldWidth, worldHeight)
+        .setScrollFactor(1)
+        .setDepth(0);
+
       makeTransparentTexture(scene, "player-clean", "player-original");
-      makeTransparentTexture(scene, "npc-clean", "npc-original");
+      makeTransparentTexture(scene, "npc-friendly-clean", "npc-friendly-original");
+      makeTransparentTexture(scene, "npc-neutral-clean", "npc-neutral-original");
+      makeTransparentTexture(scene, "npc-hostile-clean", "npc-hostile-original");
       makeTransparentTexture(scene, "shop-clean", "shop-original");
+      makeTransparentTexture(scene, "enemy-regular-clean", "enemy-regular-original");
+      makeTransparentTexture(scene, "enemy-miniboss-clean", "enemy-miniboss-original");
+      makeTransparentTexture(scene, "enemy-boss-clean", "enemy-boss-original");
+      makeTransparentTexture(scene, "portal-clean", "portal-original");
 
       // Each environment gets a matching walkable surface and ground detail.
       const floorPalette = {
@@ -340,20 +290,19 @@
         const x = destination.is_safe_hub ? 350 :
           (currentLocation.is_safe_hub ? 1480 + index * 140 : 1630 + index * 110);
         const y = groundY - 48;
-        const glow = scene.add.circle(x, y, 37, 0x38f06b, 0.22).setDepth(5);
-        const outer = scene.add.circle(x, y, 29, 0x35e65d, 0.95).setDepth(6);
-        const inner = scene.add.circle(x, y, 20, 0x0b6b3d, 1).setDepth(7);
-        const core = scene.add.circle(x, y, 11, 0x7cff91, 0.9).setDepth(8);
-        const label = scene.add.text(x, groundY - 103, destination.name, {
+        const glow = scene.add.circle(x, y, 52, 0x38f06b, 0.18).setDepth(5);
+        const portalSprite = scene.add.image(x, groundY - 62, "portal-clean")
+          .setDisplaySize(94, 124).setDepth(7);
+        const label = scene.add.text(x, groundY - 137, destination.name, {
           fontFamily:"Arial",fontSize:"14px",fontStyle:"bold",color:"#ffffff",
           stroke:"#172033",strokeThickness:4,align:"center"
         }).setOrigin(.5).setDepth(9);
         const portal = {id:"portal-" + destination.id, name:"Portal", type:"portal",
           description:"A passage to another unlocked campaign location.", destination, x,
-          sprite:outer, label, decorations:[glow,inner,core]};
+          sprite:portalSprite, label, decorations:[glow]};
         scene.characters.push(portal);
-        outer.setInteractive({useHandCursor:true});
-        outer.on("pointerdown", () => showCharacter(portal));
+        portalSprite.setInteractive({useHandCursor:true});
+        portalSprite.on("pointerdown", () => showCharacter(portal));
       });
 
       const entries = encounters || [];
@@ -362,12 +311,22 @@
       const placements = [570, 760, 1040, 1260, 1450, 1530];
       [...npcEntries, ...combatEntries].forEach((entry,index) => {
         const x = placements[index % placements.length];
-        const sprite = scene.add.image(x, groundY-50, "npc-clean").setDisplaySize(76, 94).setDepth(7);
-        const tint = entry.status === "locked" ? 0x777777 :
-          entry.type === "npc" ? 0x9dffb0 :
-          entry.type === "boss" ? 0xd5a2ff :
-          entry.type === "miniboss" ? 0xffbd70 : 0xff9999;
-        sprite.setTint(tint);
+        let spriteKey;
+        let spriteWidth = 76, spriteHeight = 94;
+        if (entry.type === "npc") {
+          const disposition = String(entry.npc_disposition || "friendly").toLowerCase();
+          spriteKey = disposition === "hostile" ? "npc-hostile-clean" :
+            disposition === "neutral" ? "npc-neutral-clean" : "npc-friendly-clean";
+        } else if (entry.type === "boss") {
+          spriteKey = "enemy-boss-clean"; spriteWidth = 150; spriteHeight = 170;
+        } else if (entry.type === "miniboss") {
+          spriteKey = "enemy-miniboss-clean"; spriteWidth = 112; spriteHeight = 132;
+        } else {
+          spriteKey = "enemy-regular-clean";
+        }
+        const sprite = scene.add.image(x, groundY - spriteHeight / 2 + 2, spriteKey)
+          .setDisplaySize(spriteWidth, spriteHeight).setDepth(7);
+        if (entry.status === "locked") sprite.setTint(0x888888);
         if (entry.status === "defeated") sprite.setAlpha(entry.is_repeatable ? 0.85 : 0.5);
         const typeLabel = entry.status === "locked" ? "LOCKED" :
           entry.status === "defeated" ? (entry.is_repeatable ? "DEFEATED · REPEATABLE" : "DEFEATED") :
