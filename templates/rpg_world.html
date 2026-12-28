@@ -70,10 +70,30 @@
       playerName: {{ player.user.username|tojson }},
       playerLevel: {{ player.level|tojson }},
       assets: {
-        background: {{ url_for('static', filename='assets/img/game_world/backgrounds/hub_background.png')|tojson }},
+        backgrounds: {
+          hub: {{ url_for('static', filename='assets/img/game_world/backgrounds/hub_background.png')|tojson }},
+          grassland: {{ url_for('static', filename='assets/img/game_world/backgrounds/grassland.png')|tojson }},
+          forest: {{ url_for('static', filename='assets/img/game_world/backgrounds/forest.png')|tojson }},
+          swamp: {{ url_for('static', filename='assets/img/game_world/backgrounds/swamp.png')|tojson }},
+          desert: {{ url_for('static', filename='assets/img/game_world/backgrounds/desert.png')|tojson }},
+          ocean: {{ url_for('static', filename='assets/img/game_world/backgrounds/ocean.png')|tojson }},
+          city: {{ url_for('static', filename='assets/img/game_world/backgrounds/city.png')|tojson }},
+          village: {{ url_for('static', filename='assets/img/game_world/backgrounds/village.png')|tojson }},
+          boss_arena: {{ url_for('static', filename='assets/img/game_world/backgrounds/boss_arena.png')|tojson }}
+        },
         player: {{ url_for('static', filename='assets/img/game_world/characters/player.png')|tojson }},
-        npc: {{ url_for('static', filename='assets/img/game_world/characters/npc_placeholder.png')|tojson }},
-        shop: {{ url_for('static', filename='assets/img/game_world/buildings/shop.png')|tojson }}
+        npcs: {
+          friendly: {{ url_for('static', filename='assets/img/game_world/characters/npc_friendly.png')|tojson }},
+          neutral: {{ url_for('static', filename='assets/img/game_world/characters/npc_neutral.png')|tojson }},
+          hostile: {{ url_for('static', filename='assets/img/game_world/characters/npc_hostile.png')|tojson }}
+        },
+        shop: {{ url_for('static', filename='assets/img/game_world/buildings/shop.png')|tojson }},
+        enemies: {
+          regular: {{ url_for('static', filename='assets/img/game_world/enemies/regular.png')|tojson }},
+          miniboss: {{ url_for('static', filename='assets/img/game_world/enemies/miniboss.png')|tojson }},
+          boss: {{ url_for('static', filename='assets/img/game_world/enemies/boss.png')|tojson }}
+        },
+        portal: {{ url_for('static', filename='assets/img/game_world/environment/portal.png')|tojson }}
       }
     };
   </script>
