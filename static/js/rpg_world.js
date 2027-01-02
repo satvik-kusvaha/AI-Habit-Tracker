@@ -18,6 +18,13 @@
   let conversationStarted = false;
 
   function setStatus(message) { statusEl.textContent = message; }
+  const randomBattleForm = document.getElementById("worldRandomBattleForm");
+  if (randomBattleForm) {
+    randomBattleForm.addEventListener("submit", () => {
+      const positionInput = document.getElementById("worldRandomBattleX");
+      if (positionInput) positionInput.value = Math.round(gameScene?.player?.x || 230);
+    });
+  }
   function appendConversation(role, message) {
     const line = document.createElement("div");
     line.className = "world-chat-line " + (role === "user" ? "user" : "assistant");
