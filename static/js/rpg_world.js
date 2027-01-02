@@ -268,13 +268,21 @@
       // Adventure backgrounds repeat horizontally at their natural aspect ratio.
       // The Crossroads remains a single hub scene; generated ground is unchanged.
       const backgroundKey = isHub ? "hub-bg" : "background-" + environment;
-      const backgroundSource = scene.textures.get(backgroundKey).getSourceImage();
-      const tileScale = worldHeight / backgroundSource.height;
-      scene.add.tileSprite(0, 0, worldWidth, worldHeight, backgroundKey)
-        .setOrigin(0, 0)
-        .setTileScale(tileScale, tileScale)
-        .setScrollFactor(1)
-        .setDepth(0);
+      if (isHub) {
+        scene.add.image(0, 0, backgroundKey)
+          .setOrigin(0, 0)
+          .setDisplaySize(worldWidth, worldHeight)
+          .setScrollFactor(1)
+          .setDepth(0);
+      } else {
+        const backgroundSource = scene.textures.get(backgroundKey).getSourceImage();
+        const tileScale = worldHeight / backgroundSource.height;
+        scene.add.tileSprite(0, 0, worldWidth, worldHeight, backgroundKey)
+          .setOrigin(0, 0)
+          .setTileScale(tileScale, tileScale)
+          .setScrollFactor(1)
+          .setDepth(0);
+      }
 
       makeTransparentTexture(scene, "player-clean", "player-original");
       makeTransparentTexture(scene, "npc-friendly-clean", "npc-friendly-original");
