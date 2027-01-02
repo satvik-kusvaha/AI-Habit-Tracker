@@ -123,6 +123,12 @@
     field.name = "encounter_id";
     field.value = character.id;
     battleForm.appendChild(field);
+
+    const positionField = document.createElement("input");
+    positionField.type = "hidden";
+    positionField.name = "world_x";
+    positionField.value = Math.round(gameScene?.player?.x || 230);
+    battleForm.appendChild(positionField);
     document.body.appendChild(battleForm);
     battleForm.submit();
   }
@@ -322,7 +328,12 @@
         scene.add.text(280, groundY-140, "SHOP", {fontFamily:"Arial",fontSize:"18px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(6);
       }
 
-      const player = scene.physics.add.sprite(isHub ? 950 : 230, groundY-65, "player-clean");
+      const requestedSpawnX = Number(config.spawnX);
+      const defaultSpawnX = isHub ? 950 : 230;
+      const spawnX = Number.isFinite(requestedSpawnX)
+        ? Phaser.Math.Clamp(requestedSpawnX, 100, worldWidth - 100)
+        : defaultSpawnX;
+      const player = scene.physics.add.sprite(spawnX, groundY-65, "player-clean");
       player.setDisplaySize(92, 112).setDepth(8).setCollideWorldBounds(true);
       player.body.setSize(45, 90).setOffset(player.width/2-22, player.height-90);
       player.setBounce(0);
@@ -360,10 +371,13 @@
 
       const entries = encounters || [];
       const npcEntries = entries.filter(e => e.type === "npc");
-      const regularMobs = entries.filter(e =>
-        e.is_combatant && e.type !== "npc" && e.type !== "miniboss" && e.type !== "boss" &&
-        e.status === "available"
+      // Keep the grass patches as permanent area features, even after
+      // every regular enemy has been defeated. Only available enemies remain
+      // eligible for a new random encounter.
+      const regularMobEntries = entries.filter(e =>
+        e.is_combatant && e.type !== "npc" && e.type !== "miniboss" && e.type !== "boss"
       );
+      const regularMobs = regularMobEntries.filter(e => e.status === "available");
       const specialMobs = entries.filter(e => e.is_combatant &&
         (e.type === "miniboss" || e.type === "boss")
       );
@@ -388,7 +402,7 @@
       });
 
       // Clearly marked grass patches indicate where random encounters can occur.
-      if (!isHub && regularMobs.length) {
+      if (!isHub && regularMobEntries.length) {
         scene.grassEncounterZones = [];
         const zoneStart = 430, zoneEnd = worldWidth - 850;
         const zoneCount = 4;
