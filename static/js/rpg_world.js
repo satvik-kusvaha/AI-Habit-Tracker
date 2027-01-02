@@ -386,10 +386,15 @@
       const regularMobEntries = entries.filter(e =>
         e.is_combatant && e.type !== "npc" && e.type !== "miniboss" && e.type !== "boss"
       );
-      const regularMobs = regularMobEntries.filter(e => e.status === "available");
+      const regularMobs = regularMobEntries.filter(e =>
+        e.status === "available" || (e.status === "defeated" && e.is_repeatable)
+      );
       const specialMobs = entries.filter(e => e.is_combatant &&
         (e.type === "miniboss" || e.type === "boss")
-      );
+      ).sort((a, b) => {
+        const order = {miniboss: 0, boss: 1};
+        return (order[a.type] ?? 2) - (order[b.type] ?? 2);
+      });
 
       // NPCs are spaced along the route. Boss encounters are held for the
       // far end so the player discovers them after exploring the area.
@@ -406,6 +411,7 @@
 
       const specialStart = Math.max(1200, worldWidth - 1050);
       specialMobs.forEach((entry, index) => {
+        // Explicit ordering guarantees the mini-boss stands before the final boss.
         const x = specialStart + index * 360;
         addVisibleEncounterCharacter(scene, entry, Math.min(x, worldWidth - 430), groundY);
       });
