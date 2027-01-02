@@ -328,7 +328,9 @@
         scene.add.text(280, groundY-140, "SHOP", {fontFamily:"Arial",fontSize:"18px",fontStyle:"bold",color:"#ffffff",stroke:"#172033",strokeThickness:4}).setOrigin(.5).setDepth(6);
       }
 
-      const requestedSpawnX = Number(config.spawnX);
+      const hasSavedSpawn = config.spawnX !== null &&
+        config.spawnX !== undefined && config.spawnX !== "";
+      const requestedSpawnX = hasSavedSpawn ? Number(config.spawnX) : NaN;
       const defaultSpawnX = isHub ? 950 : 230;
       const spawnX = Number.isFinite(requestedSpawnX)
         ? Phaser.Math.Clamp(requestedSpawnX, 100, worldWidth - 100)
