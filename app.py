@@ -1266,6 +1266,25 @@ def rpg_battle():
         enemy_gold_reward = enemy_data.gold_reward
         template = enemy_data
 
+        # Also preserve position for manually started random battles.
+        active_campaign = GameMasterCampaign.query.filter_by(
+            user_id=current_user.id, is_active=True
+        ).order_by(GameMasterCampaign.updated_at.desc()).first()
+        if active_campaign:
+            world_state = GameMasterWorldState.query.filter_by(
+                campaign_id=active_campaign.id
+            ).first()
+            if world_state and world_state.current_location_id:
+                try:
+                    world_x = int(request.form.get("world_x", 230))
+                except (TypeError, ValueError):
+                    world_x = 230
+                session["rpg_world_position"] = {
+                    "campaign_id": active_campaign.id,
+                    "location_id": world_state.current_location_id,
+                    "x": max(100, min(4300, world_x))
+                }
+
     battle_record = RPGBattle(
         user_id=current_user.id,
         campaign_id=campaign_id,
