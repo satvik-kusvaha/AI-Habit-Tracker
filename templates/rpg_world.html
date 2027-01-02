@@ -67,6 +67,7 @@
       weaponInventoryUrl: {{ url_for('rpg_weapon_inventory')|tojson }},
       armorInventoryUrl: {{ url_for('rpg_armor_inventory')|tojson }},
       campaignId: {{ campaign.id if campaign else 'null' }},
+      spawnX: {{ spawn_x|tojson }},
       playerName: {{ player.user.username|tojson }},
       playerLevel: {{ player.level|tojson }},
       assets: {
