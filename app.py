@@ -1082,12 +1082,26 @@ def rpg():
         status="active"
     ).order_by(RPGBattle.id.desc()).first()
 
+    # Restore the last adventure position after returning from a battle.
+    saved_position = session.get("rpg_world_position", {})
+    spawn_x = None
+    if (
+        campaign and campaign_location and isinstance(saved_position, dict)
+        and saved_position.get("campaign_id") == campaign.id
+        and saved_position.get("location_id") == campaign_location.id
+    ):
+        try:
+            spawn_x = max(100, min(4300, int(saved_position.get("x", 230))))
+        except (TypeError, ValueError):
+            spawn_x = None
+
     return render_template(
         "rpg_world.html",
         player=player,
         campaign=campaign,
         campaign_location=campaign_location,
-        active_battle=active_battle
+        active_battle=active_battle,
+        spawn_x=spawn_x
     )
 
 @app.route("/rpg/heal")
@@ -1207,6 +1221,19 @@ def rpg_battle():
             return "This NPC is not a combat encounter.", 400
 
         campaign_id = encounter.campaign_id
+
+        # Preserve the player's exact position and this encounter's location.
+        # The location is checked again when the RPG world is rendered.
+        try:
+            world_x = int(request.form.get("world_x", 230))
+        except (TypeError, ValueError):
+            world_x = 230
+        session["rpg_world_position"] = {
+            "campaign_id": encounter.campaign_id,
+            "location_id": encounter.location_id,
+            "x": max(100, min(4300, world_x))
+        }
+
         template = db.session.get(EnemyModel, encounter.enemy_template_id) if encounter.enemy_template_id else None
         enemy_name = encounter.name
         enemy_sprite = encounter.sprite_emoji or "👹"
