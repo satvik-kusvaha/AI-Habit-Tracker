@@ -35,7 +35,7 @@
         <a href="{{ url_for('rpg_weapon_inventory') }}" class="world-shortcut">Weapons</a>
         <a href="{{ url_for('rpg_armor_inventory') }}" class="world-shortcut">Armor</a>
         <a href="{{ url_for('rpg_heal') }}" class="world-shortcut">Heal</a>
-        <form action="{{ url_for('rpg_battle') }}" method="POST" class="world-battle-form"><button type="submit" class="world-shortcut">Random Battle</button></form>
+        <form action="{{ url_for('rpg_battle') }}" method="POST" class="world-battle-form" id="worldRandomBattleForm"><input type="hidden" name="world_x" id="worldRandomBattleX" value="230"><button type="submit" class="world-shortcut">Random Battle</button></form>
         {% if active_battle %}<a href="{{ url_for('rpg_battle_page') }}" class="world-shortcut">Resume Battle</a>{% endif %}
         <a href="{{ url_for('dashboard') }}" class="world-shortcut">Dashboard</a>
       </div>
