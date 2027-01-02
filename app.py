@@ -3091,8 +3091,14 @@ def game_master_encounters():
     # Backfill repeatability for encounters created before this rule existed.
     GameMasterEncounter.query.filter(
         GameMasterEncounter.campaign_id == campaign.id,
-        GameMasterEncounter.chapter_number == campaign.current_chapter,
-        GameMasterEncounter.encounter_type.in_(["enemy", "miniboss"])
+        GameMasterEncounter.encounter_type == "enemy"
+    ).update({"is_repeatable": True}, synchronize_session=False)
+
+    # Regular mobs must remain available as wild encounters when revisiting
+    # any previously completed area. Mini-bosses remain manually repeatable.
+    GameMasterEncounter.query.filter(
+        GameMasterEncounter.campaign_id == campaign.id,
+        GameMasterEncounter.encounter_type == "miniboss"
     ).update({"is_repeatable": True}, synchronize_session=False)
     db.session.commit()
 
